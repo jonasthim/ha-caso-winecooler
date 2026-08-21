@@ -1,13 +1,17 @@
 {
   "domain": "caso",
   "name": "CASO Wine Cooler",
-  "codeowners": ["@jonasthim"],
+  "codeowners": [
+    "@jonasthim"
+  ],
   "config_flow": true,
-  "dependencies": ["mqtt"],
+  "dependencies": [
+    "mqtt"
+  ],
   "documentation": "https://github.com/jonasthim/ha-caso-winecooler",
   "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/jonasthim/ha-caso-winecooler/issues",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.0.1"
 }

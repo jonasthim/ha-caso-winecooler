@@ -1,0 +1,34 @@
+name: Release
+
+# HACS installs an integration from GitHub *Releases*, not from bare tags,
+# so pushing a tag needs to produce an actual release for HACS to see it.
+on:
+  push:
+    tags:
+      - "*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # HACS shows the version from manifest.json while resolving the
+      # release by tag. If the two disagree, users install one version and
+      # are told they have another, so fail loudly rather than publish it.
+      - name: Manifest version must match the tag
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          MANIFEST="$(jq -r .version custom_components/caso/manifest.json)"
+          echo "tag=$TAG manifest=$MANIFEST"
+          if [ "$TAG" != "$MANIFEST" ]; then
+            echo "::error::tag '$TAG' does not match manifest version '$MANIFEST'"
+            exit 1
+          fi
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true

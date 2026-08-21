@@ -153,9 +153,11 @@ and need `paho-mqtt`, which is a development dependency only.
   anything about a real appliance's behaviour, though — it only knows what
   this project already believes.
 
-Icons for the [`home-assistant/brands`](https://github.com/home-assistant/brands)
-repository are staged in [`brands/`](brands/), ready to submit so the
-integration shows a proper icon instead of a placeholder.
+The integration's icon lives in `custom_components/caso/brand/`. Since Home
+Assistant 2026.3 a custom integration can ship its own brand images and they
+take priority over the central brands CDN, so nothing needs submitting
+anywhere. On Home Assistant older than 2026.3 you'll see a placeholder icon
+instead — cosmetic only.
 
 ## Licence and status
 

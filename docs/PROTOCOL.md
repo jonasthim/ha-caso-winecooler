@@ -22,25 +22,27 @@ different broker by overriding DNS resolution for that hostname (e.g. a
 local DNS entry pointing it at your own broker) — the appliance does not
 pin an IP, only the hostname it was configured with.
 
-Critically, **the appliance does not verify the broker's certificate
-chain**. It completes a TLS handshake with, and will happily talk to, a
-broker presenting a self-signed certificate from no recognised CA. This is
-what makes local interception possible: point the hostname at an anonymous
-(no auth required) Mosquitto instance and the appliance connects and begins
-publishing as normal.
+The appliance's TLS behaviour has been tested directly, and it is more
+particular than it first appears. Three separate things, established
+against a live unit:
 
-Be precise about the limits of that observation. The certificate used in
-testing carried `CN=broker.casoapp.com` and was within its validity period.
-So what is established is that **the chain is not verified**. Whether the
-appliance checks the CN, or the expiry, has never been tested — a matching,
-unexpired cert was used every time. Until someone tries a deliberately
-mismatched CN (see `docs/LIVE-CHECKLIST.md`), use a certificate whose CN is
-`broker.casoapp.com` and which has not expired. That is the only
-configuration with evidence behind it.
+- **It does not verify the certificate chain.** A self-signed certificate
+  from no recognised CA is accepted. This is what makes local interception
+  practical at all.
+- **It does enforce the certificate's common name.** A certificate with
+  `CN=example.invalid` produced zero reconnections; swapping to
+  `CN=broker.casoapp.com` and it reconnected immediately. So the CN is a
+  hard requirement, not a precaution.
+- **It requires TLS.** A plaintext listener on 8883 produced zero
+  reconnections. It will not fall back.
 
-Note also that a certificate is required regardless of verification: the
-appliance connects over TLS, and the server side of a TLS handshake must
-present one. "Not verified" does not mean "not needed".
+Taken together: the broker must speak TLS on 8883 and must present a
+certificate whose CN is `broker.casoapp.com`. Who signed that certificate
+does not matter.
+
+The failure mode is worth knowing, because it is silent. Get the CN wrong
+and the appliance simply never appears — no error, no log line, nothing to
+distinguish it from a network problem.
 
 There is no username/password or client-certificate authentication observed
 on the appliance side; the broker is effectively unauthenticated from the

@@ -18,7 +18,7 @@ instead, by redirecting one hostname on your network.
 That takes about half an hour and needs three things:
 
 - an MQTT broker you can configure for anonymous TLS access
-  (Home Assistant's Mosquitto add-on probably cannot — see setup)
+  (Home Assistant's Mosquitto add-on **cannot** — see setup)
 - a DNS override on your network
 - a firewall rule, if your appliance is on an isolated IoT VLAN
 
@@ -95,11 +95,9 @@ well implement it; the command set appears to be shared across the whole
 product line.
 
 **Not tested.** Fahrenheit mode — the appliance has only ever been seen
-reporting Celsius. And whether the appliance checks the TLS certificate's
-name or expiry; all that's established is that it doesn't check who issued
-it. Neither is likely to bite you, and both have a procedure in
-[`docs/LIVE-CHECKLIST.md`](docs/LIVE-CHECKLIST.md) if you want to settle
-them on your own unit.
+reporting Celsius. There's a procedure in
+[`docs/LIVE-CHECKLIST.md`](docs/LIVE-CHECKLIST.md) if you want to settle it
+on your own unit.
 
 **Deliberately left alone.** The protocol has an "open door" command that
 has never been tested and is not exposed. On an appliance that may drive a

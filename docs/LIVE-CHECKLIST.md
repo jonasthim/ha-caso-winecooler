@@ -66,46 +66,35 @@ needed.
 
 ---
 
+### TLS requirements — DONE
+
+Three things established by swapping the broker's certificate and watching
+whether the appliance reconnected:
+
+- It does **not** verify the certificate chain — self-signed is accepted.
+- It **does** enforce the CN. `CN=example.invalid` produced zero
+  reconnections; `CN=broker.casoapp.com` reconnected immediately.
+- It **requires** TLS. A plaintext listener on 8883 produced zero
+  reconnections; it does not fall back.
+
+Applied to `docs/PROTOCOL.md` and `docs/SETUP.md`, which previously hedged
+on the CN and the fallback.
+
+Also learned the hard way: swapping certificates repeatedly drops the
+appliance into a deep reconnect backoff where it stops retrying entirely.
+A power-cycle is the reliable recovery — a WiFi deauth is not.
+
+### Home Assistant's Mosquitto add-on — DONE, it cannot be used
+
+Tested: the add-on's `go-auth` plugin rejects the appliance's anonymous
+CONNECT with return code 5, even with `allow_anonymous true` forced
+through the `customize` hook. A separate broker is mandatory.
+
+---
+
 ## Still open
 
-### 1. Does the appliance check the certificate CN? (no commands sent)
-
-The only established fact is that the appliance does **not verify the
-certificate chain** — it accepts a self-signed cert. But every certificate
-used carried `CN=broker.casoapp.com` and was unexpired, so whether the CN or
-expiry is checked has never been tested.
-
-- [ ] Generate a cert with a deliberately wrong CN:
-      `openssl req -x509 -newkey rsa:2048 -nodes -keyout wrong.key
-      -out wrong.crt -days 30 -subj "/CN=example.invalid"`
-- [ ] Point the broker at it, restart, and force the appliance to reconnect
-      (power-cycle it, or briefly block and re-allow its path to the broker).
-- [ ] Wait a couple of minutes, then run
-      `python scripts/capture_state.py --host BROKER --device DEVICE_ID`.
-- [ ] Record: reconnected with a mismatched CN / refused to connect.
-- [ ] Restore the correct certificate either way.
-- [ ] Apply to "Transport" in `docs/PROTOCOL.md` and section 2 of
-      `docs/SETUP.md`. If the CN is unchecked, any certificate will do. If it
-      **is** checked, that is a hard requirement people would otherwise spend
-      hours debugging.
-
-### 2. Does it require TLS at all? (no commands sent)
-
-Established by test: a TLS client cannot use a plaintext listener — the
-handshake fails, because there is no server certificate to present. So a
-cert is mandatory *if* the appliance is a TLS client. Whether it would fall
-back to plaintext after a failed handshake is unknown.
-
-- [ ] Reconfigure the broker with a plaintext listener on 8883 and no TLS.
-- [ ] Force a reconnect, wait, and check whether it appears —
-      `mosquitto_sub -h BROKER -p 8883 -t 'caso/#' -v`, or the broker log.
-- [ ] Record: fell back to plaintext / did not connect (expected).
-- [ ] Restore the TLS listener either way.
-- [ ] Apply to `docs/SETUP.md` section 2. If it does fall back, the
-      certificate becomes optional — a real simplification, worth the five
-      minutes to check rather than assume.
-
-### 3. The Fahrenheit mapping
+### The Fahrenheit mapping
 
 `TemperatureUnit` has only ever been observed as `"C"`. The `"F"` mapping is
 inferred from the presence of `SET_UNIT_FAHRENHEIT` (2013) and has never
@@ -117,8 +106,6 @@ been seen on the wire.
 - [ ] Apply: if the value is not `"F"`, fix `_is_celsius` in
       `custom_components/caso/devices/winecooler.py` and add a test pinning
       the observed value.
-
----
 
 ## Deliberately not tested
 

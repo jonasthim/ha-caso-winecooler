@@ -40,12 +40,14 @@ It needs three things:
   password)
 - **a certificate** whose CN is `broker.casoapp.com`
 
-On that last point: the appliance does **not** check who issued the
-certificate, so a self-signed one is fine — that's what makes this
-possible at all. It has never been tested whether it checks the *name* or
-the expiry, so use the name above and keep it valid. A certificate is
-needed regardless: the appliance speaks TLS, and TLS requires the server
-to present one.
+All three are tested requirements, not guesses:
+
+- It does **not** care who issued the certificate — self-signed is fine.
+- It **does** check the name. A certificate with the wrong CN gets zero
+  connections. This is the one people will get wrong, and it fails
+  silently: the appliance simply never appears.
+- It **will not** fall back to plaintext. A non-TLS listener on 8883 gets
+  zero connections.
 
 Make the certificate:
 
@@ -56,10 +58,10 @@ openssl req -x509 -newkey rsa:2048 -nodes \
   -subj "/CN=broker.casoapp.com"
 ```
 
-### Home Assistant's Mosquitto add-on probably will not work
+### Home Assistant's Mosquitto add-on will not work
 
-It is the obvious candidate, so it is worth explaining why it likely
-isn't one.
+It is the obvious candidate, so it is worth saying clearly: it has been
+tried, and it does not work.
 
 The appliance connects with **no username and no password**, so the broker
 has to accept anonymous connections. The official Mosquitto add-on
@@ -75,18 +77,17 @@ Home Assistant user accounts, and the appliance has no way to present any.
 It does listen on 8883 with TLS and takes `certfile`/`keyfile` from `/ssl`,
 so the TLS half is fine — it is authentication that blocks it.
 
-Its `customize` option loads extra config files from
-`/share/mosquitto/`, so it may be possible to force `allow_anonymous true`
-that way. **Untested here**, and the add-on's Home Assistant auth plugin
-may refuse anonymous clients regardless of that setting. If you try it and
-it works, that is worth reporting.
+Its `customize` option can load extra config from `/share/mosquitto/`, and
+forcing `allow_anonymous true` that way **has been tested — it still does
+not work.** The add-on's `go-auth` plugin rejects the anonymous CONNECT
+outright with return code 5, whatever the config file says.
 
 Even if it did work, enabling anonymous access there would open every
 topic Home Assistant uses, not just the appliance's — see the ACL in the
 next section for why that matters.
 
-**So run a separate broker.** That is what the working deployment this
-project was verified against uses.
+**So you need a separate broker.** This is not a preference; the add-on
+cannot serve this appliance.
 
 ### Or run a standalone Mosquitto
 
@@ -224,6 +225,20 @@ logged, by the appliance or the broker.
 
 Remove `per_listener_settings` and use a single global `acl_file` as shown
 in Step 1. That configuration is confirmed working.
+
+### It stopped reconnecting after I changed the broker config
+
+Changing the certificate or TLS settings a few times in quick succession
+puts the appliance into a deep MQTT reconnect backoff. After a handful of
+failed handshakes it gives up retrying on its own, and it will not come
+back just because you have fixed the broker.
+
+Kicking it off WiFi does not shake it loose. **Power-cycle the appliance** —
+that reliably brings it back.
+
+Worth knowing before you start experimenting with certificates, because it
+looks exactly like "my fix did not work" when in fact the appliance simply
+stopped trying.
 
 ### `CE2` or `CE4` on the front panel
 

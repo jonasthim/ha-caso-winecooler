@@ -56,20 +56,37 @@ openssl req -x509 -newkey rsa:2048 -nodes \
   -subj "/CN=broker.casoapp.com"
 ```
 
-### If you already run Home Assistant's Mosquitto add-on
+### Home Assistant's Mosquitto add-on probably will not work
 
-Use it. You don't need a second broker. Put `broker.crt` and `broker.key`
-in `/ssl`, point the add-on's `certfile` and `keyfile` options at them, and
-enable anonymous access.
+It is the obvious candidate, so it is worth explaining why it likely
+isn't one.
 
-**The catch:** anonymous access on the add-on applies to everything, so
-anything that can reach port 8883 gets full run of every topic Home
-Assistant uses. If that broker carries your other devices, the firewall
-rule in Step 3 becomes the only thing protecting it. Restrict it to the
-appliance's address.
+The appliance connects with **no username and no password**, so the broker
+has to accept anonymous connections. The official Mosquitto add-on
+(v7.1.0) exposes exactly these options:
 
-Confining anonymous access to just the appliance's topics needs the config
-below, and expressing that through the add-on is awkward — untested here.
+```
+logins, log_dest, log_type, require_certificate,
+certfile, keyfile, customize, debug
+```
+
+**There is no anonymous option.** The add-on authenticates clients against
+Home Assistant user accounts, and the appliance has no way to present any.
+It does listen on 8883 with TLS and takes `certfile`/`keyfile` from `/ssl`,
+so the TLS half is fine — it is authentication that blocks it.
+
+Its `customize` option loads extra config files from
+`/share/mosquitto/`, so it may be possible to force `allow_anonymous true`
+that way. **Untested here**, and the add-on's Home Assistant auth plugin
+may refuse anonymous clients regardless of that setting. If you try it and
+it works, that is worth reporting.
+
+Even if it did work, enabling anonymous access there would open every
+topic Home Assistant uses, not just the appliance's — see the ACL in the
+next section for why that matters.
+
+**So run a separate broker.** That is what the working deployment this
+project was verified against uses.
 
 ### Or run a standalone Mosquitto
 

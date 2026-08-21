@@ -17,7 +17,8 @@ instead, by redirecting one hostname on your network.
 
 That takes about half an hour and needs three things:
 
-- an MQTT broker (Home Assistant's Mosquitto add-on is fine)
+- an MQTT broker you can configure for anonymous TLS access
+  (Home Assistant's Mosquitto add-on probably cannot — see setup)
 - a DNS override on your network
 - a firewall rule, if your appliance is on an isolated IoT VLAN
 

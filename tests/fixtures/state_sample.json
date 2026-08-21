@@ -1,0 +1,20 @@
+{
+  "CompressorRunning": false,
+  "DeviceId": "1001-000000000000",
+  "DeviceTypeId": 1001,
+  "FanRunning": false,
+  "FirmwareVersion": "3.1.5",
+  "IsConfigured": true,
+  "Light1": true,
+  "Light2": true,
+  "MacAddress": "00:00:00:00:00:00",
+  "Power1": true,
+  "Power2": true,
+  "PowerPcbVersion": "V1",
+  "TargetTemperature1": 5,
+  "TargetTemperature2": 9,
+  "Temperature1": 5,
+  "Temperature2": 9,
+  "TemperatureUnit": "C",
+  "ZoneMode": 0
+}

@@ -1,0 +1,57 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "CASO Wine Cooler",
+        "description": "Enter the appliance's device ID. It must already be connected to the MQTT broker that Home Assistant uses.",
+        "data": {
+          "device_id": "Device ID"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "The appliance did not answer. Check that it is connected to this broker and that the device ID is correct.",
+      "unknown": "Unexpected error while contacting the appliance. Check the logs."
+    },
+    "abort": {
+      "already_configured": "This appliance is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "data": {
+          "poll_interval": "Poll interval (seconds)"
+        },
+        "description": "How often to ask the appliance for its state. Short intervals can fault the controller."
+      }
+    }
+  },
+  "entity": {
+    "climate": {
+      "zone_1": {
+        "name": "Upper"
+      },
+      "zone_2": {
+        "name": "Lower"
+      }
+    },
+    "light": {
+      "zone_1_light": {
+        "name": "Upper light"
+      },
+      "zone_2_light": {
+        "name": "Lower light"
+      }
+    },
+    "binary_sensor": {
+      "compressor": {
+        "name": "Compressor"
+      },
+      "fan": {
+        "name": "Fan"
+      }
+    }
+  }
+}

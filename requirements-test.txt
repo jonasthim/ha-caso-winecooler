@@ -1,0 +1,5 @@
+# Pinned exactly, not to 0.13.*: this is the version that pulls Home
+# Assistant 2026.2.3, which is the version README.md claims CI tests
+# against. A floating minor would silently change the Home Assistant under
+# test and make that claim untrue. Bump both together.
+pytest-homeassistant-custom-component==0.13.316

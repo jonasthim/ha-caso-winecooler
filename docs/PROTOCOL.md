@@ -1,0 +1,372 @@
+# CASO wine cooler MQTT protocol
+
+This document is the protocol reference for readers who are not using Home
+Assistant at all — anyone who wants to talk to a CASO wine cooler (or a
+related CASO appliance sharing the same `DeviceTypeId 1001` line) directly
+over MQTT. Everything here was reverse-engineered by decompiling the vendor
+Android app and, where noted, confirmed by capturing traffic from a real
+appliance. Claims that rest only on decompilation and have not been checked
+against hardware are called out explicitly — do not treat them as more
+certain than that.
+
+The material facts (cipher, envelope shape, topic layout, and the decoded
+state fields) are confirmed against one live dual-zone appliance running
+firmware `3.1.5`, PCB `V1`. See "What is verified" in the repository's
+[`README.md`](../README.md) for the exact scope of that confirmation.
+
+## Transport
+
+The appliance speaks MQTT over TLS (port 8883). Out of the box it connects
+to the vendor's broker at `broker.casoapp.com`. It can be redirected to a
+different broker by overriding DNS resolution for that hostname (e.g. a
+local DNS entry pointing it at your own broker) — the appliance does not
+pin an IP, only the hostname it was configured with.
+
+Critically, **the appliance does not verify the broker's certificate
+chain**. It completes a TLS handshake with, and will happily talk to, a
+broker presenting a self-signed certificate from no recognised CA. This is
+what makes local interception possible: point the hostname at an anonymous
+(no auth required) Mosquitto instance and the appliance connects and begins
+publishing as normal.
+
+Be precise about the limits of that observation. The certificate used in
+testing carried `CN=broker.casoapp.com` and was within its validity period.
+So what is established is that **the chain is not verified**. Whether the
+appliance checks the CN, or the expiry, has never been tested — a matching,
+unexpired cert was used every time. Until someone tries a deliberately
+mismatched CN (see `docs/LIVE-CHECKLIST.md`), use a certificate whose CN is
+`broker.casoapp.com` and which has not expired. That is the only
+configuration with evidence behind it.
+
+Note also that a certificate is required regardless of verification: the
+appliance connects over TLS, and the server side of a TLS handshake must
+present one. "Not verified" does not mean "not needed".
+
+There is no username/password or client-certificate authentication observed
+on the appliance side; the broker is effectively unauthenticated from the
+appliance's perspective, which is one more reason not to expose it directly
+to the internet.
+
+## Topics
+
+Given a device ID of the form `<DeviceTypeId>-<mac-without-colons>` (e.g.
+`1001-aabbccddeeff`), the appliance uses two topics under a common base:
+
+```
+caso/1001/<device-id>/r    <- requests are PUBLISHED here (client -> device)
+caso/1001/<device-id>/s    <- the device publishes replies here (device -> client)
+```
+
+`1001` is the `DeviceTypeId` for the wine cooler line, not a message type —
+it is fixed for this device family. A client sends by publishing to the
+`/r` topic and receives by subscribing to the `/s` topic; the appliance
+does not use retained messages or a shared/broadcast topic — every message
+is addressed to one specific device ID.
+
+
+### ModuleTypeId and zone addressing
+
+`ModuleTypeId` is `0` on every message, and **the zone is carried by the
+message type, not by `ModuleTypeId`** — `2008` is `IncreaseT1`, `2010` is
+`IncreaseT2`, `2014` is `SetTemperature1`, `2015` is `SetTemperature2`.
+
+This was tested directly, because an early observation suggested
+`ModuleTypeId 0` might mean "both zones". A single `2008` with
+`ModuleTypeId 0` moved zone 1 from 6 to 7 and left zone 2 at 10, confirmed
+by decrypt and at the panel. The earlier "both zones moved" reading turned
+out to be an artefact of a script firing extra commands. Per-zone
+addressing with `ModuleTypeId 0` is correct.
+
+### Commands this appliance does not implement
+
+`SET_ECO_MODE` (2021) is in the enum but **does nothing on this unit.** It
+was sent with the decompiled `{"Enabled": bool}` payload and again with an
+empty payload, with a human listening: neither produced the confirmation
+beep that light and temperature commands reliably produce. So the command
+is ignored regardless of payload shape.
+
+The likely explanation is that `WineCoolerMessageType` is shared across
+CASO's whole wine cooler line, so it carries commands that only some models
+implement. Treat the enum as the union of the product line's capabilities,
+not as a description of any single appliance. `OPEN_DOOR` (2020) is
+plausibly in the same category; it has deliberately **not** been tested,
+because on an appliance that may drive a latch a false positive has
+physical consequences.
+
+### Observed connection behaviour
+
+Confirmed against a live appliance on firmware 3.1.5:
+
+- Setpoint limits are **5 °C to 20 °C**, and the appliance **clamps** an
+  out-of-range absolute setpoint rather than rejecting it: a request for 0
+  landed on 5, a request for 30 landed on 20. A client therefore cannot
+  drive it out of range, though clamping silently is worth knowing.
+- `SetTemperature1` (2014) with an encrypted
+  `{"Temperature": N, "IsCelsius": true}` payload and `ModuleTypeId 0` moves
+  the zone directly to the requested value, with the other zone untouched.
+- `Temperature1` is the **upper** compartment, `Temperature2` the lower.
+
+- On connecting to a broker it SUBSCRIBEs to its request topic
+  (`caso/1001/<device>/r`) and PUBLISHes its current state to its status
+  topic (`caso/1001/<device>/s`) unprompted.
+- **The state publication is retained.** A client subscribing to the status
+  topic therefore receives the last known state immediately, before issuing
+  any `1001` request of its own.
+- Those two topics are its entire footprint. It touches nothing else — no
+  `$SYS`, no discovery topics, no vendor telemetry channel.
+- It keeps the connection alive with `PINGREQ` every few seconds.
+
+That last point is worth knowing as a diagnostic: an appliance sending only
+`PINGREQ`, with no SUBSCRIBE and no PUBLISH, is connected but not working.
+See the broker-configuration warning in `docs/SETUP.md`, where exactly that
+symptom is produced by an ACL configuration the appliance dislikes — and
+produced silently, with nothing logged.
+## Envelope
+
+Every message in both directions is a single JSON object with exactly five
+fields:
+
+```json
+{
+  "DeviceTypeId": 1001,
+  "MessageTypeId": 1001,
+  "Version": "1.2",
+  "Payload": "",
+  "ModuleTypeId": 0
+}
+```
+
+| Field           | Type   | Notes                                                        |
+|-----------------|--------|---------------------------------------------------------------|
+| `DeviceTypeId`  | int    | `1001` for the wine cooler line.                              |
+| `MessageTypeId` | int    | See the message tables below. This selects the meaning.       |
+| `Version`       | string | Always the literal string `"1.2"`.                            |
+| `Payload`       | string | `""` for an empty payload; otherwise base64 ciphertext (below).|
+| `ModuleTypeId`  | int    | Always `0` for this device family.                            |
+
+### The payload rule
+
+- If a message carries no data, `Payload` is the **empty string** `""` —
+  not `null`, not `"{}"`, not omitted.
+- If a message carries data, the plaintext is built as a compact JSON
+  object (e.g. `{"Temperature":8,"IsCelsius":true}`), that JSON is
+  AES-encrypted (see below), and the raw ciphertext bytes are base64-encoded
+  into the `Payload` string.
+
+Decoding is the same rule in reverse: an empty/falsy `Payload` means "no
+data" (this also covers the content-free `1000` ack — see below); a
+non-empty `Payload` is base64-decoded, AES-decrypted, and then JSON-parsed.
+
+## Cipher
+
+**AES-128-CBC with PKCS7 padding.**
+
+- Key: the raw UTF-8 bytes of the ASCII string `1Q2W3E4R5T6Z7U8I` (16 bytes
+  → AES-128). As hex: `31513257334534523554365A37553849`.
+- IV: the fixed 16 bytes `01 02 03 04 05 06 07 08 01 02 03 04 05 06 07 08`
+  (i.e. `0102030405060708` repeated twice). As hex:
+  `01020304050607080102030405060708`.
+- Padding: standard PKCS7 to the 16-byte AES block size.
+- The same key and IV are used for both encrypting requests and decrypting
+  replies — there is no per-session key exchange or rotation.
+
+A 256-bit variant of this cipher also exists inside the vendor app, keyed
+with the same key material doubled — `1Q2W3E4R5T6Z7U8I1Q2W3E4R5T6Z7U8I` (32
+bytes → AES-256) — but it is not what this device family's status/control
+messages use; it appears to belong to a different code path in the app and
+is not exercised by this integration. Likewise, three unrelated
+64-hex-character strings are present elsewhere in the app's assemblies;
+they are a red herring left over from other functionality and are not key
+material for this protocol.
+
+### Known-answer vector
+
+Use this to validate your own implementation of the cipher before trusting
+it against a real device:
+
+```
+plaintext:  {"Temperature":8,"IsCelsius":true}
+ciphertext (base64): Jc3ICYR1a/FU12vPyV82HVonOkDI64rlUH26HK+ANdJTuVoR0aazgrsWmAtDvv7p
+```
+
+Reproduce it with `openssl`:
+
+```bash
+printf '%s' '{"Temperature":8,"IsCelsius":true}' | \
+  openssl enc -aes-128-cbc \
+    -K 31513257334534523554365A37553849 \
+    -iv 01020304050607080102030405060708 \
+    -a -A
+```
+
+If your implementation doesn't reproduce this ciphertext byte-for-byte,
+fix your cipher before pointing anything at real hardware — a
+misconfigured key/IV/padding will not raise an obvious error, it will just
+silently fail to decrypt the appliance's replies.
+
+## Status protocol (1000-series)
+
+Request/response pairs: publish an odd-numbered request to `/r`, the
+appliance replies with the next even number on `/s`.
+
+| Request | Reply  | Meaning                                             |
+|---------|--------|------------------------------------------------------|
+| `1001`  | `1002` | Request full device state / state reply (see below). |
+| `1003`  | `1004` | Request/reply pair, purpose not decoded.              |
+| `1005`  | `1006` | Request/reply pair, purpose not decoded.              |
+| `1018`  | `1019` | Request/reply pair, purpose not decoded.              |
+
+`1000` (`ACK`) is a content-free acknowledgement — observed as the
+appliance's response to an empty or otherwise unrecognised request. It
+carries no payload.
+
+This integration only ever sends `1001` and only ever expects `1002` back.
+The other request/reply pairs are documented because they exist in the
+protocol and were observed during reverse engineering, not because their
+payloads are understood — do not assume their shape without capturing and
+inspecting them yourself.
+
+## Control protocol (2000-series)
+
+Fire-and-forget commands published to `/r`. The appliance does not reply to
+these directly on the control channel; you observe their effect by
+requesting state (`1001`) afterwards.
+
+| Constant                 | ID     | Payload                                    |
+|---------------------------|--------|---------------------------------------------|
+| `POWER_1_ON`              | `2000` | empty                                       |
+| `POWER_1_OFF`             | `2001` | empty                                       |
+| `POWER_2_ON`              | `2002` | empty                                       |
+| `POWER_2_OFF`             | `2003` | empty                                       |
+| `LIGHT_1_ON`              | `2004` | empty                                       |
+| `LIGHT_1_OFF`             | `2005` | empty                                       |
+| `LIGHT_2_ON`              | `2006` | empty                                       |
+| `LIGHT_2_OFF`             | `2007` | empty                                       |
+| `INCREASE_T1`             | `2008` | empty — steps zone 1's setpoint up 1°       |
+| `DECREASE_T1`             | `2009` | empty — steps zone 1's setpoint down 1°     |
+| `INCREASE_T2`             | `2010` | empty — steps zone 2's setpoint up 1°       |
+| `DECREASE_T2`             | `2011` | empty — steps zone 2's setpoint down 1°     |
+| `SET_UNIT_CELSIUS`        | `2012` | empty                                       |
+| `SET_UNIT_FAHRENHEIT`     | `2013` | empty                                       |
+| `SET_TEMPERATURE_1`       | `2014` | `{"Temperature": N, "IsCelsius": true}`     |
+| `SET_TEMPERATURE_2`       | `2015` | `{"Temperature": N, "IsCelsius": true}`     |
+| `OPEN_DOOR`               | `2020` | empty                                       |
+| `SET_ECO_MODE`            | `2021` | `{"Enabled": bool}` (inferred, see below)   |
+
+Everything in this table except `SET_TEMPERATURE_1`, `SET_TEMPERATURE_2`,
+and `SET_ECO_MODE` carries an **empty** payload (`Payload: ""`) — the
+message type alone is the instruction. `SET_TEMPERATURE_1`/`SET_TEMPERATURE_2`
+carry an encrypted `{"Temperature": N, "IsCelsius": true}` object, where `N`
+is the target temperature as an integer in the unit given by `IsCelsius`.
+
+`SET_ECO_MODE`'s `{"Enabled": bool}` payload shape is **inferred from
+decompilation only** — unlike every other payload shape in this document,
+it has never been observed on the wire (the state payload has no field to
+read eco mode back from, so there is nothing to confirm it against even
+after sending it). Treat it as a best guess, not a confirmed fact.
+
+### Warning: do not brute-force message IDs, and do not poll fast
+
+The controller has been observed to enter a transient `CE2` or `CE4` fault
+code on its front panel when it receives:
+
+- message types it does not recognise, or
+- commands in rapid succession (back-to-back with little or no delay).
+
+Both fault codes self-clear once traffic stops, but they are a sign your
+client is misbehaving, not a normal part of operation. In practice this
+means:
+
+- Poll state (`1001`) gently — roughly once every 60 seconds is safe; do
+  not poll continuously or in a tight loop.
+- Serialize commands: never publish two 2000-series commands back-to-back
+  without a pause between them (on the order of a second or more).
+- Only ever publish the message types documented in this file. Never
+  iterate over unknown IDs to "see what happens" — that is exactly the
+  behaviour that triggers `CE2`/`CE4`, and unlike the fault, there is no
+  guarantee an unknown ID has no other side effect.
+
+This integration enforces both a minimum inter-command gap and a single
+serialized command queue per device for exactly this reason (see
+`custom_components/caso/coordinator.py`).
+
+## The state payload (from a `1002` reply)
+
+Captured from a real dual-zone appliance running firmware `3.1.5`, PCB
+`V1`, after decrypting a `1002` reply's `Payload`. Field names and casing
+are exactly as observed; do not assume other fields exist beyond these
+until you've captured your own device's payload.
+
+| Field                  | Observed type | Consumed by this integration? |
+|------------------------|----------------|-------------------------------|
+| `CompressorRunning`    | bool           | yes — compressor binary sensor |
+| `DeviceId`             | string         | no                              |
+| `DeviceTypeId`         | int            | no                              |
+| `FanRunning`           | bool           | yes — fan binary sensor        |
+| `FirmwareVersion`      | string         | yes — device info `sw_version` |
+| `IsConfigured`         | bool           | no                              |
+| `Light1`               | bool           | yes — zone 1 light entity      |
+| `Light2`               | bool           | yes — zone 2 light entity      |
+| `MacAddress`           | string         | yes — device info connection   |
+| `Power1`               | bool           | yes — zone 1 climate power     |
+| `Power2`               | bool           | yes — zone 2 climate power     |
+| `PowerPcbVersion`      | string         | no                              |
+| `TargetTemperature1`   | int            | yes — zone 1 setpoint          |
+| `TargetTemperature2`   | int            | yes — zone 2 setpoint          |
+| `Temperature1`         | int            | yes — zone 1 current temp      |
+| `Temperature2`         | int            | yes — zone 2 current temp      |
+| `TemperatureUnit`      | **string**     | yes — unit for both zones      |
+| `ZoneMode`             | int            | no (unknown meaning; see below)|
+
+Two things about this table are worth stating explicitly, because both
+contradict a plausible-but-wrong assumption made before the live capture:
+
+- **`TemperatureUnit` is a string, not a boolean.** It was observed as the
+  literal string `"C"`. Earlier reverse-engineering (before a live payload
+  had actually been captured) assumed this field would be a boolean or a
+  0/1 flag — it is neither. This integration parses it as one of the two
+  strings `"C"`/`"F"` and raises rather than guessing on anything else it
+  has not seen. **`"F"` has never been observed on live hardware** — the
+  test unit was left in Celsius throughout capture — so the Fahrenheit
+  mapping (`"F"` → `IsCelsius: false`) is an inference from the symmetry of
+  `SET_UNIT_CELSIUS`/`SET_UNIT_FAHRENHEIT` existing as a command pair, not
+  a confirmed fact.
+- **`ZoneMode`'s semantics are unknown.** It was observed only as the
+  integer `0` on the test unit throughout capture, in every state the
+  appliance was put through. Nothing here documents what other values mean
+  or what the field controls, because nothing was ever observed to change
+  it. It is deliberately not surfaced as an entity rather than guessed at.
+
+## What the vendor cloud API can and cannot tell you
+
+The vendor also exposes a REST API at `controlapi.casoapp.com`. It is worth
+noting explicitly: **that API never carries temperature at all** — its
+responses are limited to device metadata (identity/registration-type
+information), never `Temperature1`/`Temperature2`/setpoints/power/light
+state. There is no way to poll current temperature or setpoint through the
+vendor cloud. This is precisely why this integration exists as a local MQTT
+client rather than a cloud-polling integration: cloud polling cannot
+substitute for reading the appliance's own MQTT state, because the data
+this integration needs is simply not present in the cloud API's responses.
+
+## Status of the absolute setpoint command
+
+`SET_TEMPERATURE_1`/`SET_TEMPERATURE_2` (`2014`/`2015`) — setting the
+target temperature to an absolute value in one command — is derived
+entirely from decompiling the vendor app's request-construction code. It
+has **never been confirmed against real hardware**: the one live probe
+attempted against a real appliance (`scripts/probe_set_temperature.py`) did
+not receive a reply to its state read within its timeout, so the command
+was never actually sent, and the question remains open.
+
+By contrast, stepping the setpoint one degree at a time via
+`INCREASE_T1`/`DECREASE_T1`/`INCREASE_T2`/`DECREASE_T2` (`2008`-`2011`) **is
+live-verified** — these commands were observed to move the appliance's
+setpoint in the expected direction during capture.
+
+Because of this asymmetry, the integration defaults to the stepping
+path (`DEFAULT_USE_ABSOLUTE_SETPOINT = False` in
+`custom_components/caso/const.py`) rather than the unverified absolute
+command. `docs/LIVE-CHECKLIST.md` carries the procedure for settling the
+absolute-setpoint question on real hardware, and for recording the result
+where the code reads it from.

@@ -1,198 +1,165 @@
 # CASO Wine Cooler for Home Assistant
 
-A local-only Home Assistant custom integration for CASO dual-zone wine
-coolers (`DeviceTypeId 1001`), speaking the appliance's own MQTT protocol
-directly. No vendor cloud, no vendor app account, no internet dependency
-once set up.
+Control a CASO dual-zone wine cooler from Home Assistant, entirely on your
+own network. No CASO cloud, no CASO account, no internet.
 
-## What it does
+The appliance is cloud-only out of the box and encrypts its own state.
+This integration decrypts it and speaks the appliance's protocol directly.
 
-The appliance normally talks MQTT-over-TLS to CASO's own cloud broker
-(`broker.casoapp.com`) and is controlled through the CASO phone app. This
-integration lets Home Assistant talk to the appliance the same way the app
-does, but over a broker you control on your own network — so control and
-state reporting keep working with no vendor server in the loop.
+---
 
-It polls the appliance roughly once a minute for its full state (both
-zones' temperatures, setpoints, power, and light status, plus compressor
-and fan activity) and issues the same commands the vendor app issues to
-change setpoints, power, and lighting.
+## Read this first
 
-## Entities provided
+**You cannot just install this and be done.** The appliance will only ever
+connect to CASO's own server, and nothing in its settings can change that.
+To use this integration you have to make it connect to a broker you run
+instead, by redirecting one hostname on your network.
 
-For one configured appliance:
+That takes about half an hour and needs three things:
 
-- Two `climate` entities, `zone_1` and `zone_2` — current temperature,
-  target temperature, and on/off power for each compartment.
-- Two `light` entities, one per zone's interior light.
-- One `switch` entity for eco mode. **It is write-only**: the appliance's
-  state payload has no field reporting eco mode back, so this switch
-  reflects only what Home Assistant itself last commanded (restored across
-  restarts), not a value confirmed by the device. See "What is verified"
-  below.
-- Two diagnostic `binary_sensor` entities: compressor running, fan
-  running.
+- an MQTT broker (Home Assistant's Mosquitto add-on is fine)
+- a DNS override on your network
+- a firewall rule, if your appliance is on an isolated IoT VLAN
 
-Zones are named `zone_1`/`zone_2` rather than by physical position
-(top/bottom, left/right) deliberately — see "What is verified".
+**[`docs/SETUP.md`](docs/SETUP.md) walks through all of it, step by step.**
 
-## This is local-only, with no vendor cloud
+**The trade-off:** while redirected, the CASO phone app stops working,
+because the appliance is no longer talking to CASO. You can keep both by
+bridging the topics onward — `docs/SETUP.md` explains how — or simply
+accept it, which is what most people setting this up will want.
 
-Once set up, this integration never talks to any CASO server. All traffic
-is between Home Assistant, your own MQTT broker, and the appliance on your
-local network. Nothing about your appliance's state or your control
-actions leaves your network.
+If that sounds like too much, this integration is not for you, and it is
+better to know now than after an hour of setup.
 
-## Installation
+---
 
-### Via HACS
+## What you get
 
-1. Add this repository as a custom repository in HACS (category:
-   integration), or, once accepted, install it directly from the HACS
-   default store.
-2. Install "CASO Wine Cooler" and restart Home Assistant.
-3. Make sure Home Assistant's built-in **MQTT** integration is already
-   configured and pointed at the broker you intend to use — this
-   integration depends on it and does not run its own MQTT client.
-4. Redirect your appliance to that broker (see below), then add the CASO
-   integration via Settings → Devices & Services and enter the device ID.
+One device with six entities:
 
-**Before you start:** redirecting the appliance and standing up a broker
-it will accept is a prerequisite this integration cannot do for you. Full,
-copy-pasteable instructions — the broker config, the DNS override, and the
-vendor-app trade-off — are in **[`docs/SETUP.md`](docs/SETUP.md)**. Do that
-first.
+| Entity | What it does |
+| --- | --- |
+| `climate` — Upper | Temperature, setpoint and power for the upper compartment |
+| `climate` — Lower | Same, for the lower compartment |
+| `light` — Upper light | The upper compartment's interior light |
+| `light` — Lower light | The lower compartment's interior light |
+| `binary_sensor` — Compressor | Whether the compressor is running |
+| `binary_sensor` — Fan | Whether the fan is running |
 
-### Manually
+Setpoints are settable from 5 °C to 20 °C. The appliance is polled about
+once a minute, and a change you make is confirmed by reading the appliance
+back rather than assumed.
 
-Copy `custom_components/caso/` into your Home Assistant configuration
-directory's `custom_components/` folder and restart.
+There is no eco-mode entity — see [What is and isn't
+tested](#what-is-and-isnt-tested).
 
-## You must redirect the appliance to a broker Home Assistant can reach
+## Installing
 
-Out of the box, the appliance only talks to `broker.casoapp.com`, and
-there is no setting anywhere that lets you point it elsewhere — the only
-way to redirect it is to make that hostname resolve, on your network, to a
-broker you control. **This is a hard prerequisite, and it's involved
-enough that it has its own document: [`docs/SETUP.md`](docs/SETUP.md)
-walks through standing up a broker the appliance will accept, the DNS
-override, firewall/VLAN considerations, and the vendor-app trade-off
-end to end.** For the underlying wire protocol — topics, message
-envelope, cipher, and a known-answer vector to validate your own tooling
-— see **[`docs/PROTOCOL.md`](docs/PROTOCOL.md)**.
+Do [`docs/SETUP.md`](docs/SETUP.md) first. Then:
 
-Briefly: the appliance does not validate the broker's TLS certificate,
-which is what makes this redirection practical — a self-signed
-certificate is accepted without complaint — but redirecting it also cuts
-off the vendor phone app unless you additionally run an MQTT bridge back
-to CASO's real broker. `docs/SETUP.md` covers both paths.
+1. Make sure Home Assistant's own **MQTT integration** is set up and
+   pointing at your broker. This integration uses Home Assistant's MQTT
+   connection; it does not open its own.
+2. Install this integration — in HACS, add this repository as a custom
+   repository with category *integration*, install **CASO Wine Cooler**,
+   and restart. Or copy `custom_components/caso/` into your Home Assistant
+   `custom_components/` folder and restart.
+3. Go to **Settings → Devices & Services → Add Integration**, choose
+   **CASO Wine Cooler**, and enter your appliance's device ID.
 
-## What is verified
+The device ID looks like `1001-aabbccddeeff`, where the second half is the
+appliance's MAC address. `docs/SETUP.md` explains how to find it.
 
-Developed and verified against one dual-zone unit, firmware 3.1.5, PCB V1.
+If setup fails with *"The appliance did not answer"*, the redirect isn't
+working yet. Go back to `docs/SETUP.md` and verify with
+`scripts/capture_state.py`, which checks the whole chain without touching
+Home Assistant.
 
-**Confirmed on that appliance:** the protocol, the cipher, and state
-decoding; per-zone addressing; that zone 1 is the **upper** compartment and
-zone 2 the lower; the setpoint range of **5–20 °C**, which the appliance
-clamps to rather than rejecting; and that absolute `SetTemperature` works,
-moving a zone directly to the requested value without disturbing the other.
-The integration has been run against the live appliance with every entity
-populating from decrypted state.
+## What is and isn't tested
 
-**Known not to work on this model:** eco mode. `SET_ECO_MODE` exists in the
-protocol but this unit ignores it, with either payload shape, so no eco
-entity is provided. `WineCoolerMessageType` appears to span CASO's whole
-wine cooler line, so other models may implement commands this one does not
-— and vice versa.
+Built and verified against **one** appliance: a dual-zone unit on firmware
+3.1.5, PCB V1, running on Home Assistant 2026.8.2.
 
-**Still unverified:** the Fahrenheit unit mapping (`"F"` has never been
-observed; only Celsius has), and whether the appliance checks the TLS
-certificate's CN or expiry — only that it does not verify the chain. Both
-have a procedure in [`docs/LIVE-CHECKLIST.md`](docs/LIVE-CHECKLIST.md).
+**Confirmed on that appliance.** The protocol, the encryption, and state
+decoding. That zone 1 is the upper compartment and zone 2 the lower. The
+5–20 °C range, which the appliance clamps to rather than rejecting. That
+setting a temperature moves that zone directly, without disturbing the
+other. Every entity has been seen working against the real device, with
+the appliance firewalled off from the internet entirely.
 
-`OPEN_DOOR` (2020) is deliberately untested and unexposed. On an appliance
-that may drive a latch, probing it is not worth the curiosity.
+**Known not to work on this model: eco mode.** The command exists in the
+protocol, but this appliance ignores it — so no eco entity is provided,
+rather than giving you a switch that does nothing. Other CASO models may
+well implement it; the command set appears to be shared across the whole
+product line.
 
-### Home Assistant compatibility
+**Not tested.** Fahrenheit mode — the appliance has only ever been seen
+reporting Celsius. And whether the appliance checks the TLS certificate's
+name or expiry; all that's established is that it doesn't check who issued
+it. Neither is likely to bite you, and both have a procedure in
+[`docs/LIVE-CHECKLIST.md`](docs/LIVE-CHECKLIST.md) if you want to settle
+them on your own unit.
 
-Automated tests run against Home Assistant 2026.2.3, which is the version
-the test harness pins.
+**Deliberately left alone.** The protocol has an "open door" command that
+has never been tested and is not exposed. On an appliance that may drive a
+latch, finding out the hard way isn't worth the curiosity.
 
-**Verified on real hardware:** the integration loads cleanly on Home
-Assistant 2026.8.2 against a live appliance, with both climate zones, both
-lights, the eco switch and the compressor/fan sensors populating from
-decrypted state. The config entry reaches `loaded` with no errors, and the
-values match a direct decrypt of the appliance's own payload. The read path
-is confirmed end to end.
+## A word on safety
 
-The write path has **not** been exercised on hardware — no command has ever
-been sent by the integration. See "What is verified" above.
+The appliance's controller is easily upset. Send commands too quickly, or
+send one it doesn't recognise, and it drops into a `CE2` or `CE4` fault on
+the front panel. These clear by themselves, but they interrupt cooling.
 
-## Before publishing
+This integration is built to avoid that: commands are sent one at a time
+with a forced gap between them, and it will only ever send commands known
+to be valid. **If you experiment by hand, be equally careful** — don't
+script bursts of commands, and don't probe unknown message IDs to see what
+happens.
 
-Two things this repository cannot do for itself:
+## How it works
 
-**Register a brand icon.** Home Assistant sources integration icons from
-the [`home-assistant/brands`](https://github.com/home-assistant/brands)
-repository, so without an entry there this integration shows a placeholder.
-Icons are already drawn and staged in [`brands/`](brands/) at the correct
-sizes — copy `brands/custom_integrations/caso/` into a fork of that repo and
-open a pull request. See [`brands/README.md`](brands/README.md), including
-the note on why these are generic rather than CASO's own logo.
-
-**Cut a release.** HACS installs from GitHub releases by preference. Tag a
-version matching `manifest.json` (currently `0.1.0`) and publish it, so
-HACS has something to resolve.
+[`docs/PROTOCOL.md`](docs/PROTOCOL.md) is a full write-up of the
+appliance's protocol: the topics, the message format, the encryption
+parameters, and every known command, with a test vector so you can check
+your own implementation. It's written for anyone wanting to talk to one of
+these appliances, whether or not they use Home Assistant.
 
 ## Development
 
-Tests run without any hardware or broker:
+Tests need no hardware and no broker:
 
-    pip install -r requirements-test.txt
-    python -m pytest
+```bash
+pip install -r requirements-test.txt
+python -m pytest
+```
 
-`scripts/` holds development aids that are not part of the shipped
-integration and are not imported by it. They need `paho-mqtt`, which is a
-development dependency only.
+`scripts/` holds development tools. They are not part of the integration
+and need `paho-mqtt`, which is a development dependency only.
 
-- `capture_state.py` — send one state request to a real appliance and
-  print the decrypted reply. The safest way to confirm your broker
-  redirect works, since it never sends a command.
-- `probe_set_temperature.py` — settle whether absolute `SetTemperature`
-  works on your unit. Sends exactly one command and restores the original
-  setpoint. See `docs/LIVE-CHECKLIST.md`.
-- `fake_appliance.py` — impersonate a wine cooler on any MQTT broker, so
-  the integration can be exercised in a real Home Assistant with no
-  appliance and no redirect:
+- **`capture_state.py`** — ask a real appliance for its state once and
+  print the decrypted reply. The safest way to check your broker redirect,
+  since it never sends a command.
+- **`probe_set_temperature.py`** — check whether your appliance supports
+  absolute setpoints. Sends exactly one command and puts the setting back.
+- **`fake_appliance.py`** — pretend to be a wine cooler on any MQTT
+  broker, so you can run the integration with no appliance at all:
 
-      python scripts/fake_appliance.py --host localhost --port 1883 \
-          --device 1001-aabbccddeeff
+  ```bash
+  python scripts/fake_appliance.py --host localhost --port 1883 \
+      --device 1001-aabbccddeeff
+  ```
 
-  Point Home Assistant's MQTT integration at the same broker, then add
-  this integration with that device ID.
+  It answers on a delay like the real thing, and warns you if commands
+  arrive faster than the appliance would tolerate. It cannot tell you
+  anything about a real appliance's behaviour, though — it only knows what
+  this project already believes.
 
-  It answers after a deliberate delay, because the real appliance does,
-  and it reports a CE2-style fault when messages arrive faster than the
-  pacing rule allows — so a pacing regression is visible rather than
-  merely asserted in a unit test.
+Icons for the [`home-assistant/brands`](https://github.com/home-assistant/brands)
+repository are staged in [`brands/`](brands/), ready to submit so the
+integration shows a proper icon instead of a placeholder.
 
-  **What the simulator cannot tell you:** it is written from the same
-  understanding of the protocol as the integration, so it can only show
-  that the two agree — never that either matches a real appliance. It
-  proves nothing about any item in the "What is verified" section above.
-  Only `docs/LIVE-CHECKLIST.md` on real hardware settles those.
+## Licence and status
 
-## Protocol reference
-
-See [`docs/PROTOCOL.md`](docs/PROTOCOL.md) for the full wire protocol —
-useful whether you're debugging this integration, bridging to the vendor
-broker, or writing your own client in a different language entirely.
-
-## Safety note
-
-The appliance's controller has been observed to fault into a transient
-`CE2`/`CE4` code on rapid or unrecognised commands (it self-clears). This
-integration paces and serializes every command it sends for exactly that
-reason. If you're scripting against the protocol directly, see the warning
-in `docs/PROTOCOL.md` before you do — do not poll faster than about once a
-minute, and never send message types outside the documented set.
+MIT. This is an unofficial, independent project with no connection to
+CASO, built by reverse-engineering an appliance for the purpose of making
+it work locally. The name is used only to say which appliance it talks to.

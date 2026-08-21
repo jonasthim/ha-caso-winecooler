@@ -349,24 +349,23 @@ client rather than a cloud-polling integration: cloud polling cannot
 substitute for reading the appliance's own MQTT state, because the data
 this integration needs is simply not present in the cloud API's responses.
 
-## Status of the absolute setpoint command
+## Setting the temperature: two ways, both verified
 
-`SET_TEMPERATURE_1`/`SET_TEMPERATURE_2` (`2014`/`2015`) — setting the
-target temperature to an absolute value in one command — is derived
-entirely from decompiling the vendor app's request-construction code. It
-has **never been confirmed against real hardware**: the one live probe
-attempted against a real appliance (`scripts/probe_set_temperature.py`) did
-not receive a reply to its state read within its timeout, so the command
-was never actually sent, and the question remains open.
+`SET_TEMPERATURE_1` / `SET_TEMPERATURE_2` (`2014` / `2015`) set a zone's
+target to an absolute value in one command, carrying an encrypted
+`{"Temperature": N, "IsCelsius": true}` payload.
 
-By contrast, stepping the setpoint one degree at a time via
-`INCREASE_T1`/`DECREASE_T1`/`INCREASE_T2`/`DECREASE_T2` (`2008`-`2011`) **is
-live-verified** — these commands were observed to move the appliance's
-setpoint in the expected direction during capture.
+**Confirmed working on real hardware** (2026-08-21, firmware 3.1.5), using
+the ordinary envelope with `ModuleTypeId` 0: the zone moved straight to the
+requested value, the read-back matched, and the other zone was untouched.
+This is what the integration uses by default.
 
-Because of this asymmetry, the integration defaults to the stepping
-path (`DEFAULT_USE_ABSOLUTE_SETPOINT = False` in
-`custom_components/caso/const.py`) rather than the unverified absolute
-command. `docs/LIVE-CHECKLIST.md` carries the procedure for settling the
-absolute-setpoint question on real hardware, and for recording the result
-where the code reads it from.
+Stepping the setpoint a degree at a time with `INCREASE_T1` /
+`DECREASE_T1` / `INCREASE_T2` / `DECREASE_T2` (`2008`-`2011`) is also
+verified, and the integration keeps it as a fallback for firmware that may
+not support the absolute command.
+
+Either way the appliance **clamps** to its own limits rather than
+rejecting: on the tested unit, asking for 0 landed on 5 and asking for 30
+landed on 20. You cannot drive it out of range, but note that it does this
+silently — the value you asked for is not necessarily the value you get.

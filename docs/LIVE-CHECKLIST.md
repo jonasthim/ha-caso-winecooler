@@ -131,29 +131,31 @@ through the `customize` hook. A separate broker is mandatory.
 
 ## Still open
 
-### What model is this, actually?
+### The per-zone temperature ranges
 
-The protocol carries `DeviceTypeId` (always `1001`), `FirmwareVersion` and
-`PowerPcbVersion`, but **no model name**. So the project knows it is "a CASO
-dual-zone wine cooler" and nothing more precise, which is why questions like
-"should this have a compressor?" cannot currently be answered.
+The appliance is a **CASO WineExclusive 66 Smart** (Falstaff Edition). That
+answers the compressor question — a 66-bottle cabinet is compressor-cooled,
+so the dead `CompressorRunning` field is firmware, not absent hardware.
 
-- [ ] Read the model number off the appliance's rating plate — usually
-      inside the door frame or on the back panel.
-- [ ] Look up its published specification: cooling technology
-      (compressor or thermoelectric), the per-zone temperature ranges, and
-      the capacity.
-- [ ] Compare against what has been observed: a 5–20 °C range on zone 1,
-      possibly a floor of 6 on zone 2, and roughly 3 °C of cooling in five
-      minutes.
-- [ ] Apply: record the model and its stated ranges in `docs/PROTOCOL.md`.
-      If the published per-zone ranges differ from the observed ones, the
-      published figures are the better source for `MIN_TEMP`/`MAX_TEMP` —
-      and would explain the zone 2 discrepancy.
+What it does not answer is the **per-zone** ranges, and there is evidence
+the integration currently gets this wrong. It advertises 5–20 °C for both
+zones, but an absolute set of 5 on zone 2 landed on 6, while zone 1 accepts
+5 exactly. Dual-zone coolers commonly do have different ranges per
+compartment — a colder white-wine zone and a warmer red-wine one.
 
-Worth doing because it settles three loose ends at once: whether the dead
-`CompressorRunning` field reflects absent hardware, whether the zones really
-have different floors, and what this integration should say it supports.
+- [ ] Find the per-zone temperature ranges in the manual or on CASO's
+      product page for this model.
+- [ ] Compare against what is observed: zone 1 accepts 5, zone 2 appears to
+      floor at 6, and both accept 20.
+- [ ] Confirm at the appliance by stepping each zone to both of its stops
+      and reading the panel.
+- [ ] Apply: if the zones genuinely differ, `MIN_TEMP`/`MAX_TEMP` in
+      `custom_components/caso/devices/winecooler.py` need to become
+      per-zone, and `climate.py` must advertise each zone's own range
+      rather than one shared pair. Record the figures in `docs/PROTOCOL.md`.
+
+This is the most user-visible item left: Home Assistant currently offers a
+setpoint on zone 2 that the appliance will silently refuse.
 
 ### The Fahrenheit mapping
 

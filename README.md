@@ -76,8 +76,10 @@ Home Assistant.
 
 ## What is and isn't tested
 
-Built and verified against **one** appliance: a dual-zone unit on firmware
-3.1.5, PCB V1, running on Home Assistant 2026.8.2.
+Built and verified against **one** appliance: a **CASO WineExclusive 66
+Smart** (Falstaff Edition), firmware 3.1.5, PCB V1, on Home Assistant
+2026.8.2. The protocol carries no model name, so anything below described as
+"this model" means that appliance.
 
 **Confirmed on that appliance.** The protocol, the encryption, and state
 decoding. That zone 1 is the upper compartment and zone 2 the lower. The
@@ -94,11 +96,11 @@ readings that lie:
 shapes, with someone listening, and the appliance never acknowledged it.
 
 *Compressor and fan status.* The appliance was made to cool for real — one
-zone driven from 10 °C down to 7 °C over five minutes — and throughout,
-both fields stayed `false` and no other field in the payload changed. So
-they are dead on this firmware, whatever the reason, and a sensor
-permanently reading "not running" while the appliance cools is worse than
-no sensor.
+zone driven from 10 °C down to 7 °C over five minutes — and throughout, both
+fields stayed `false` and no other field in the payload changed. A
+66-bottle cabinet is certainly compressor-cooled, so the firmware simply
+never reports on it. A sensor permanently reading "not running" while the
+appliance cools is worse than no sensor.
 
 Both may work on other CASO models; the command set appears to be shared
 across the whole product line.

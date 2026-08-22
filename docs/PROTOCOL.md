@@ -14,6 +14,18 @@ state fields) are confirmed against one live dual-zone appliance running
 firmware `3.1.5`, PCB `V1`. See "What is verified" in the repository's
 [`README.md`](../README.md) for the exact scope of that confirmation.
 
+## The appliance this was built against
+
+A **CASO WineExclusive 66 Smart**, Falstaff Edition — dual zone, 66 bottles,
+compressor-cooled, firmware 3.1.5, power PCB V1.
+
+Worth stating because the protocol itself does not carry a model name. The
+state payload has `DeviceTypeId` (always `1001` for the wine cooler line),
+`FirmwareVersion` and `PowerPcbVersion`, but nothing identifying the
+product. So anything here described as "this model" means this appliance,
+and other units in the range may differ — as they demonstrably do for eco
+mode.
+
 ## Transport
 
 The appliance speaks MQTT over TLS (port 8883). Out of the box it connects
@@ -86,17 +98,21 @@ It was driven to cool for real — one zone from 10 °C to 7 °C over five
 minutes — and both fields stayed `false` throughout, with no other field in
 the payload changing.
 
-Why is not established. An earlier version of this document asserted the
-appliance was thermoelectric and therefore had no compressor to report.
-That was an over-reach: cooling 3 °C in five minutes, and holding a 5 °C
-setpoint at all, both point towards a compressor rather than away from it,
-since thermoelectric cooling is slow and ambient-relative.
+The appliance is a **CASO WineExclusive 66 Smart** (Falstaff Edition), and
+that all but settles why. A 66-bottle cabinet is compressor-cooled —
+thermoelectric wine coolers stop at roughly 20–30 bottles, because a Peltier
+stack cannot move that much heat. Its measured behaviour agrees: it cooled
+3 °C in five minutes and holds a 5 °C setpoint, both of which are beyond
+thermoelectric cooling, which is slow and ambient-relative.
 
-So the honest statement is narrower: **these two fields are dead on this
-firmware.** Whether that is because the hardware lacks the parts, or simply
-because the firmware never fills them in, is unknown. They may be a
-leftover of a schema shared across CASO's whole range, in the same way the
-command enum carries commands this model ignores.
+So the appliance almost certainly **does** have a compressor, and the
+firmware simply never reports on it. `CompressorRunning` and `FanRunning`
+look like leftovers of a schema shared across CASO's range — the same
+pattern as the command enum carrying commands this model ignores.
+
+(An earlier version of this document claimed the opposite, reasoning that
+the field stayed false because there was nothing to report. That inverted
+cause and effect.)
 
 `SET_ECO_MODE` (2021) is in the enum but **does nothing on this unit.** It
 was sent with the decompiled `{"Enabled": bool}` payload and again with an

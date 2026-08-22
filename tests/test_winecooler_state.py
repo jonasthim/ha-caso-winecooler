@@ -188,3 +188,24 @@ def test_commands_reject_unknown_zone():
             fn(3, True)
     with pytest.raises(ValueError):
         set_temperature_command(3)
+
+
+@pytest.mark.parametrize("raw", ["C", "c", "F", "f"])
+def test_temperature_unit_is_case_insensitive(raw):
+    """The vendor app uppercases this field before comparing it.
+
+    Confirmed from its own model class, which does TemperatureUnit.ToUpper()
+    and matches "C" or "F". A firmware sending lowercase is therefore valid
+    and must not be rejected.
+    """
+    payload = dict(SAMPLE)
+    payload["TemperatureUnit"] = raw
+    state = WineCoolerState.from_payload(payload)
+    assert state.is_celsius is (raw.upper() == "C")
+
+
+def test_fahrenheit_is_now_a_confirmed_mapping():
+    """"F" means Fahrenheit — from the app's model, not inference."""
+    payload = dict(SAMPLE)
+    payload["TemperatureUnit"] = "F"
+    assert WineCoolerState.from_payload(payload).is_celsius is False

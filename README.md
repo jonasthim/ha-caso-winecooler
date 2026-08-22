@@ -93,8 +93,10 @@ the appliance firewalled off from the internet entirely.
 nothing here, so neither is exposed rather than shipping controls and
 readings that lie:
 
-*Eco mode.* The command is ignored — sent with both plausible payload
-shapes, with someone listening, and the appliance never acknowledged it.
+*Eco mode.* No eco entity is provided, because it has never been shown to
+work. An earlier test suggested the appliance ignored the command, but
+decompiling the vendor app showed that test used the wrong payload, so it
+proved nothing. Status: untested, not "broken".
 
 *Compressor and fan status.* The appliance was made to cool for real — one
 zone driven from 10 °C down to 7 °C over five minutes — and throughout, both
@@ -106,10 +108,9 @@ appliance cools is worse than no sensor.
 Both may work on other CASO models; the command set appears to be shared
 across the whole product line.
 
-**Not tested.** Fahrenheit mode — the appliance has only ever been seen
-reporting Celsius. There's a procedure in
-[`docs/LIVE-CHECKLIST.md`](docs/LIVE-CHECKLIST.md) if you want to settle it
-on your own unit.
+**Everything else is confirmed**, including Fahrenheit: the vendor app's own
+model matches `"C"` and `"F"` case-insensitively, which is what this
+integration now does.
 
 **Deliberately left alone.** The protocol has an "open door" command that
 has never been tested and is not exposed. On an appliance that may drive a

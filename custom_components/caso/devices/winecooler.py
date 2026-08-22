@@ -74,19 +74,22 @@ def _string(payload: dict, key: str) -> str:
 
 
 def _is_celsius(payload: dict, key: str) -> bool:
-    """Parse the observed representation of TemperatureUnit.
+    """Parse TemperatureUnit, which is the string "C" or "F".
 
-    The live device sends this as the string "C" or "F", never as a
-    boolean or numeric flag. A surprise value (including an actual bool,
-    which would otherwise be silently truthy) raises rather than being
-    coerced to a default.
+    Confirmed against the vendor app's own model: it uppercases the field
+    and compares it to "C" and "F", mapping anything else to Undefined. So
+    the comparison here is case-insensitive too — a device or firmware
+    sending "c" is valid and must not raise.
+
+    A surprise value (including an actual bool, which would otherwise be
+    silently truthy) still raises rather than being coerced to a default.
     """
     try:
         value = payload[key]
     except KeyError as err:
         raise CasoStateError(f"state payload has no {key}") from err
-    if isinstance(value, str) and value in _TEMPERATURE_UNIT_TO_IS_CELSIUS:
-        return _TEMPERATURE_UNIT_TO_IS_CELSIUS[value]
+    if isinstance(value, str) and value.upper() in _TEMPERATURE_UNIT_TO_IS_CELSIUS:
+        return _TEMPERATURE_UNIT_TO_IS_CELSIUS[value.upper()]
     raise CasoStateError(f"{key} is not a recognised unit string: {value!r}")
 
 

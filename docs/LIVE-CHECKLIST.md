@@ -46,16 +46,11 @@ Applied: `DEFAULT_USE_ABSOLUTE_SETPOINT = True`. Paced stepping remains
 implemented as the fallback for firmware lacking the command, and is still
 covered by tests.
 
-### Eco mode — DONE, unimplemented on this model
+### Eco mode — REOPENED, see below
 
-`SET_ECO_MODE` (2021) was sent twice with a human listening: once with the
-decompiled `{"Enabled": bool}` payload, once with an empty payload. Neither
-produced the confirmation beep that light and temperature commands reliably
-produce. So the command is ignored regardless of payload shape — this is not
-a wrong payload guess.
-
-Applied: the eco switch was **deleted** rather than shipped as a control
-that does nothing.
+This was recorded as settled ("unimplemented on this model"). It is not:
+the test that produced that conclusion used the wrong payload. See
+[Reopened](#eco-mode--the-earlier-test-was-invalid).
 
 ### Zone addressing — DONE
 
@@ -86,7 +81,7 @@ A power-cycle is the reliable recovery — a WiFi deauth is not.
 
 ### Home Assistant's Mosquitto add-on — DONE, it cannot be used
 
-### Compressor and fan — DONE, this model has neither to report
+### Compressor and fan — DONE, the fields are dead
 
 Driven to cool for real: one zone's setpoint dropped below its current
 temperature, and it fell 10 °C → 8 → 7 over about five minutes. Throughout,
@@ -127,6 +122,13 @@ Tested: the add-on's `go-auth` plugin rejects the appliance's anonymous
 CONNECT with return code 5, even with `allow_anonymous true` forced
 through the `customize` hook. A separate broker is mandatory.
 
+### The Fahrenheit mapping — DONE, confirmed from the app
+
+Settled without touching the appliance. The vendor app's own model
+uppercases `TemperatureUnit` and matches `"C"` or `"F"`, mapping anything
+else to `Undefined`. Applied: the parser now compares case-insensitively,
+so a firmware sending `"c"` is accepted rather than rejected.
+
 ---
 
 ## Still open
@@ -151,22 +153,42 @@ nothing has been changed — but it is worth knowing whether it repeats.
       per-zone, with each climate entity advertising its own range. Do not
       make that change on a single observation.
 
-### The Fahrenheit mapping
+---
 
-The manufacturer's specification confirms the appliance does display
-Fahrenheit — it quotes the range as "5 bis 20 °C (41 - 68 °F)", which is
-exactly what the integration's conversion produces. So the feature exists.
+## Reopened
 
-What is still unknown is the literal value the appliance puts in the
-`TemperatureUnit` field when in that mode. It has only ever been observed as
-`"C"`; `"F"` is assumed.
+### Eco mode — the earlier test was invalid
 
-- [ ] Switch the appliance to Fahrenheit at the panel, or with 2013.
-- [ ] Read the state and record the literal value of `TemperatureUnit`.
-- [ ] Switch it back.
-- [ ] Apply: if the value is not `"F"`, fix `_is_celsius` in
-      `custom_components/caso/devices/winecooler.py` and add a test pinning
-      the observed value.
+Eco was recorded as unimplemented on this model. That conclusion does not
+hold: decompiling the vendor app shows the payload is
+
+```csharp
+WineCoolerSetEcomode { WineCoolerEcoMode EcoMode; WineCoolerCommandTargetZone Zone; }
+```
+
+with `WineCoolerEcoMode` being `Undefined=0, EcoModeOn=1,
+EcoModeOff4HourLight=2, EcoModeOffInfiniteLight=3` and
+`WineCoolerCommandTargetZone` being `All=0, Zone1=1, Zone2=2`.
+
+Both earlier attempts sent something else — an invented `{"Enabled": bool}`,
+and an empty payload. Neither could have worked, so the silence proved
+nothing about the appliance.
+
+- [ ] Send `2021` with an encrypted payload of
+      `{"EcoMode": 1, "Zone": 0}` — eco on, all zones.
+- [ ] Listen for the acknowledgement, and read the state back.
+- [ ] Try `{"EcoMode": 2, "Zone": 0}` and `{"EcoMode": 3, "Zone": 0}` as
+      well; those are the two "off" variants and may behave differently.
+- [ ] Record what the appliance does, and whether anything in the decrypted
+      payload changes.
+- [ ] Apply: if it works, the eco switch can come back — as a proper
+      three-state control rather than a boolean, since the enum has three
+      real values. If it still does nothing, record it as genuinely
+      unimplemented, this time on a valid test.
+
+Note the appliance's acknowledgement is itself configurable
+(`CommandConfirmationMode`: `DisplayBlinkAndSound` or `DisplayBlinkOnly`),
+so absence of a beep is weaker evidence than it looked.
 
 ## Deliberately not tested
 

@@ -133,19 +133,33 @@ the integration does not reinterpret it: any interpretation of a constant
 is unfalsifiable. `hvac_action` reports `None` — not known — rather than
 picking a story.
 
-`SET_ECO_MODE` (2021) is in the enum but **does nothing on this unit.** It
-was sent with the decompiled `{"Enabled": bool}` payload and again with an
-empty payload, with a human listening: neither produced the confirmation
-beep that light and temperature commands reliably produce. So the command
-is ignored regardless of payload shape.
+`SET_ECO_MODE` (2021) did nothing when tested — but **that test is now
+known to have been invalid**, so the command's status is open again.
 
-The likely explanation is that `WineCoolerMessageType` is shared across
-CASO's whole wine cooler line, so it carries commands that only some models
-implement. Treat the enum as the union of the product line's capabilities,
-not as a description of any single appliance. `OPEN_DOOR` (2020) is
-plausibly in the same category; it has deliberately **not** been tested,
-because on an appliance that may drive a latch a false positive has
-physical consequences.
+It was sent twice, once with an inferred `{"Enabled": bool}` payload and
+once with an empty payload. Neither produced the acknowledgement beep that
+light and temperature commands reliably produce. At the time that was read
+as the model not implementing the command.
+
+Decompiling the vendor app shows the payload is neither of those:
+
+```csharp
+public class WineCoolerSetEcomode {
+    public WineCoolerEcoMode EcoMode { get; set; }          // enum, see below
+    public WineCoolerCommandTargetZone Zone { get; set; }   // All / Zone1 / Zone2
+    public int EcoModeId => (int)EcoMode;
+    public int ZoneId => (int)Zone;
+}
+```
+
+So the appliance was sent a payload it could not act on, twice, and an
+empty payload cannot carry the required mode either. Silence was the
+expected response to both. Whether eco mode works with the correct payload
+is untested.
+
+The integration still ships no eco entity, which remains the right default
+for an unverified control — but the reason is now "never correctly tested",
+not "known not to work".
 
 ### Observed connection behaviour
 
@@ -349,6 +363,82 @@ means:
 This integration enforces both a minimum inter-command gap and a single
 serialized command queue per device for exactly this reason (see
 `custom_components/caso/coordinator.py`).
+
+## What the vendor app's own models say
+
+The app is .NET MAUI, so its models decompile cleanly. They are the
+authority for field names, payload shapes and enum values — more reliable
+than inferring from one appliance, which populates only a subset.
+
+### Enums
+
+```
+WineCoolerTemperatureUnit    Undefined=-1, Celsius=0, Fahrenheit=1
+WineCoolerZoneMode           Undefined=-1, DependentZones=0,
+                             IndependenZones=1, SingleZone=2   [sic]
+WineCoolerCommandTargetZone  All=0, Zone1=1, Zone2=2
+WineCoolerEcoMode            Undefined=0, EcoModeOn=1,
+                             EcoModeOff4HourLight=2, EcoModeOffInfiniteLight=3
+WineCoolerCommandConfirmationMode  DisplayBlinkAndSound=0, DisplayBlinkOnly=1
+WineCoolerZones              Undefined=0, SingleCoolingZone=1, DualCoolingZone=2
+WineCoolerPowerPcbType       Undefined=-1, OldBefore2024Generation=0,
+                             Generation2024=1
+WineCoolerGeneration         Undefined=-1, Origin2017=0, WineDeluxe2023=1,
+                             Standalone2025=2
+WineCoolerLightType          Undefined=-1, OnOffLight=0, DimmableLight=1
+WineCoolerDoorSwitchAbility  Undefined=-1, NoDoorSwitch=0, DoorSwitch=1
+```
+
+**`ModuleTypeId` is `WineCoolerCommandTargetZone`.** That is why an early
+guess that `ModuleTypeId 0` meant "both zones" was reasonable — `0` is
+literally `All`. It is nonetheless safe to send with the per-zone message
+types, because those carry the zone themselves; a single `2008` with
+`ModuleTypeId 0` was confirmed to move only zone 1.
+
+**`TemperatureUnit` is `"C"` or `"F"`, compared case-insensitively.** The
+app uppercases the field before matching, and maps anything else to
+`Undefined`. This closes what was previously an inferred mapping.
+
+**`ZoneMode` on the test appliance is `0` — `DependentZones`.** The zones
+are therefore not fully independent, which is the most likely explanation
+for the one observation where zone 2 refused a setpoint of 5 and settled on
+6 while zone 1 sat at 6. A dependency between the zones would constrain one
+against the other. Not confirmed, but it now has a mechanism behind it.
+
+### Command payloads
+
+```csharp
+WineCoolerSetTemperatureMessage  { int Temperature; bool IsCelsius; }
+WineCoolerSetEcomode             { WineCoolerEcoMode EcoMode;
+                                   WineCoolerCommandTargetZone Zone; }
+WineCoolerSetAreaStateMessage    { int Area; bool Power; bool Light;
+                                   int Temperature; bool IsCelsius; }
+WineCoolerSetCommandConfirmationModeMessage { int CommandConfirmationMode; }
+WineCoolerSetAmbientLightMessage { byte Zone; byte Brightness; }
+WineCoolerSetAmbientLightRGBMessage { byte Zone, Red, Green, Blue, Brightness; }
+```
+
+`SetTemperature` matches exactly what this integration sends — confirmed
+rather than assumed.
+
+`CommandConfirmationMode` explains the appliance's acknowledgement
+behaviour, and that it is configurable: `DisplayBlinkAndSound` versus
+`DisplayBlinkOnly`. The beep used to detect whether a command landed is a
+setting, not a fixed property — worth knowing before relying on it as a
+test signal.
+
+### Status fields the model defines but this appliance does not send
+
+The full `WineCoolerDeviceStatusMessage` also carries `IsDoorOpen`,
+`IsDoorOpeningEnabled`, `CommandConfirmationMode`, `LightStatus`,
+`LightMode`, `UartProtocolVersion`, `PowerPcbTypeId`, `PcbFirmwareVersion`,
+`EcoModes` and `IsEcoModeAvailable`. None appear in this appliance's
+payloads. `IsEcoModeAvailable` is a notable absence given the eco question
+above.
+
+Note also that `Power1`/`Power2`/`Light1`/`Light2` are declared **nullable**
+in the model, while the temperatures are plain ints. This appliance always
+sends them, but another might not.
 
 ## The state payload (from a `1002` reply)
 

@@ -94,6 +94,28 @@ through the `customize` hook. A separate broker is mandatory.
 
 ## Still open
 
+### The compressor and fan sensors have only ever been seen off
+
+`CompressorRunning` and `FanRunning` arrive as real booleans and are wired
+straight through to the two binary sensors. But **both have only ever been
+observed as `false`** — on every capture, and in the test fixture. The
+appliance has been sitting at its setpoints throughout, so there has been
+no reason for either to run.
+
+So the meaning of these fields is inferred from their names. Likely
+correct, never confirmed.
+
+- [ ] Drop one zone's setpoint 4-5 °C below its current temperature, so the
+      appliance has to cool.
+- [ ] Watch `binary_sensor` compressor (and fan) over the next few minutes,
+      and listen to the appliance.
+- [ ] Record: the sensors turned on while it was audibly cooling / they
+      stayed off.
+- [ ] Restore the setpoint.
+- [ ] Apply: if they stayed off while the appliance was plainly running,
+      the fields mean something else — capture the raw payload while it is
+      cooling and compare against a payload taken at rest.
+
 ### The Fahrenheit mapping
 
 `TemperatureUnit` has only ever been observed as `"C"`. The `"F"` mapping is

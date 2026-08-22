@@ -131,37 +131,35 @@ through the `customize` hook. A separate broker is mandatory.
 
 ## Still open
 
-### The per-zone temperature ranges
+### Zone 2 refusing a setpoint of 5 — one unreproduced observation
 
-The appliance is a **CASO WineExclusive 66 Smart** (Falstaff Edition). That
-answers the compressor question — a 66-bottle cabinet is compressor-cooled,
-so the dead `CompressorRunning` field is firmware, not absent hardware.
+CASO's published specification for this model states **one** range for the
+appliance, 5–20 °C, with both zones separately adjustable across it. The
+integration matches that.
 
-What it does not answer is the **per-zone** ranges, and there is evidence
-the integration currently gets this wrong. It advertises 5–20 °C for both
-zones, but an absolute set of 5 on zone 2 landed on 6, while zone 1 accepts
-5 exactly. Dual-zone coolers commonly do have different ranges per
-compartment — a colder white-wine zone and a warmer red-wine one.
+Against it: an absolute set of 5 on zone 2 once landed on 6, while zone 1
+accepts 5 exactly. A single reading does not outweigh the specification, so
+nothing has been changed — but it is worth knowing whether it repeats.
 
-- [ ] Find the per-zone temperature ranges in the manual or on CASO's
-      product page for this model.
-- [ ] Compare against what is observed: zone 1 accepts 5, zone 2 appears to
-      floor at 6, and both accept 20.
-- [ ] Confirm at the appliance by stepping each zone to both of its stops
-      and reading the panel.
-- [ ] Apply: if the zones genuinely differ, `MIN_TEMP`/`MAX_TEMP` in
-      `custom_components/caso/devices/winecooler.py` need to become
-      per-zone, and `climate.py` must advertise each zone's own range
-      rather than one shared pair. Record the figures in `docs/PROTOCOL.md`.
-
-This is the most user-visible item left: Home Assistant currently offers a
-setpoint on zone 2 that the appliance will silently refuse.
+- [ ] Set zone 2 to 5 °C, wait, and read the setpoint back by decrypt.
+- [ ] Repeat two or three times, and try stepping down to 5 as well as
+      setting it absolutely — a stepping walk and an absolute set may not
+      behave the same.
+- [ ] Record: it reaches 5 / it consistently stops at 6.
+- [ ] Apply only if it repeats: `MIN_TEMP`/`MAX_TEMP` in
+      `custom_components/caso/devices/winecooler.py` would need to become
+      per-zone, with each climate entity advertising its own range. Do not
+      make that change on a single observation.
 
 ### The Fahrenheit mapping
 
-`TemperatureUnit` has only ever been observed as `"C"`. The `"F"` mapping is
-inferred from the presence of `SET_UNIT_FAHRENHEIT` (2013) and has never
-been seen on the wire.
+The manufacturer's specification confirms the appliance does display
+Fahrenheit — it quotes the range as "5 bis 20 °C (41 - 68 °F)", which is
+exactly what the integration's conversion produces. So the feature exists.
+
+What is still unknown is the literal value the appliance puts in the
+`TemperatureUnit` field when in that mode. It has only ever been observed as
+`"C"`; `"F"` is assumed.
 
 - [ ] Switch the appliance to Fahrenheit at the panel, or with 2013.
 - [ ] Read the state and record the literal value of `TemperatureUnit`.

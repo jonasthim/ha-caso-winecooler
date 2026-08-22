@@ -16,8 +16,19 @@ firmware `3.1.5`, PCB `V1`. See "What is verified" in the repository's
 
 ## The appliance this was built against
 
-A **CASO WineExclusive 66 Smart**, Falstaff Edition — dual zone, 66 bottles,
-compressor-cooled, firmware 3.1.5, power PCB V1.
+A **CASO WineExclusive 66 Smart**, Falstaff Edition. Firmware 3.1.5, power
+PCB V1. From the manufacturer's own published specification (EU model
+identifier `726`):
+
+| | |
+| --- | --- |
+| Cooling | Compressor ("Kompressortechnik") |
+| Capacity | 66 bottles, 178 litres |
+| Zones | 2, separately adjustable |
+| Temperature range | **5–20 °C (41–68 °F)**, one range for the appliance |
+| Noise | 41 dB(A), class C — not a low-noise appliance |
+| Ambient range | 16–38 °C (subtropical climate class) |
+| Recommended storage | 12 °C |
 
 Worth stating because the protocol itself does not carry a model name. The
 state payload has `DeviceTypeId` (always `1001` for the wine cooler line),
@@ -98,15 +109,10 @@ It was driven to cool for real — one zone from 10 °C to 7 °C over five
 minutes — and both fields stayed `false` throughout, with no other field in
 the payload changing.
 
-The appliance is a **CASO WineExclusive 66 Smart** (Falstaff Edition), and
-that all but settles why. A 66-bottle cabinet is compressor-cooled —
-thermoelectric wine coolers stop at roughly 20–30 bottles, because a Peltier
-stack cannot move that much heat. Its measured behaviour agrees: it cooled
-3 °C in five minutes and holds a 5 °C setpoint, both of which are beyond
-thermoelectric cooling, which is slow and ambient-relative.
-
-So the appliance almost certainly **does** have a compressor, and the
-firmware simply never reports on it. `CompressorRunning` and `FanRunning`
+The manufacturer's specification settles why: this appliance is explicitly
+sold with *Kompressortechnik*, and is rated at 41 dB(A) as a non-low-noise
+appliance. It plainly **has** a compressor. The firmware simply never
+reports on it. `CompressorRunning` and `FanRunning`
 look like leftovers of a schema shared across CASO's range — the same
 pattern as the command enum carrying commands this model ignores.
 
@@ -140,10 +146,12 @@ Confirmed against a live appliance on firmware 3.1.5:
   `{"Temperature": N, "IsCelsius": true}` payload and `ModuleTypeId 0` moves
   the zone directly to the requested value, with the other zone untouched.
 - `Temperature1` is the **upper** compartment, `Temperature2` the lower.
-- The two zones may not share the same lower bound. Zone 1 accepts a
-  setpoint of 5; an absolute set of 5 on zone 2 landed on 6. One
-  observation only — it may be a per-zone floor or a rounding quirk, and it
-  has not been chased.
+- The manufacturer states **one** range for the appliance, 5–20 °C, with
+  both zones separately adjustable across it. There is one observation
+  against that — an absolute set of 5 on zone 2 landed on 6, while zone 1
+  accepts 5 exactly — but a single reading does not outweigh the published
+  specification, and it has not been reproduced. Treat 5–20 as correct for
+  both zones until something repeatable says otherwise.
 
 - On connecting to a broker it SUBSCRIBEs to its request topic
   (`caso/1001/<device>/r`) and PUBLISHes its current state to its status

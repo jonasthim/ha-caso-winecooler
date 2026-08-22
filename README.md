@@ -45,7 +45,7 @@ One device with four entities:
 | `light` — Upper light | The upper compartment's interior light |
 | `light` — Lower light | The lower compartment's interior light |
 
-Setpoints are settable from 5 °C to 20 °C. The appliance is polled about
+Setpoints are settable from 5 °C to 20 °C, the manufacturer's stated range. The appliance is polled about
 once a minute, and a change you make is confirmed by reading the appliance
 back rather than assumed.
 
@@ -77,9 +77,10 @@ Home Assistant.
 ## What is and isn't tested
 
 Built and verified against **one** appliance: a **CASO WineExclusive 66
-Smart** (Falstaff Edition), firmware 3.1.5, PCB V1, on Home Assistant
-2026.8.2. The protocol carries no model name, so anything below described as
-"this model" means that appliance.
+Smart** (Falstaff Edition) — 66 bottles, two zones, compressor-cooled,
+5–20 °C — on firmware 3.1.5, PCB V1, with Home Assistant 2026.8.2. The
+protocol carries no model name, so anything below described as "this model"
+means that appliance.
 
 **Confirmed on that appliance.** The protocol, the encryption, and state
 decoding. That zone 1 is the upper compartment and zone 2 the lower. The
@@ -97,9 +98,9 @@ shapes, with someone listening, and the appliance never acknowledged it.
 
 *Compressor and fan status.* The appliance was made to cool for real — one
 zone driven from 10 °C down to 7 °C over five minutes — and throughout, both
-fields stayed `false` and no other field in the payload changed. A
-66-bottle cabinet is certainly compressor-cooled, so the firmware simply
-never reports on it. A sensor permanently reading "not running" while the
+fields stayed `false` and no other field in the payload changed. CASO's own
+specification says the appliance uses compressor cooling, so the firmware
+simply never reports on it. A sensor permanently reading "not running" while the
 appliance cools is worse than no sensor.
 
 Both may work on other CASO models; the command set appears to be shared

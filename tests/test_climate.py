@@ -348,3 +348,29 @@ async def test_absolute_setpoint_is_the_default_strategy(
     # And never the other zone.
     assert not [e for e in envelopes if e["MessageTypeId"] in (2010, 2011, 2015)]
     assert hass.states.get(ZONE_1_ENTITY).attributes["temperature"] == 12.0
+
+
+async def test_hvac_action_is_unknown_rather_than_a_confident_lie(
+    hass: HomeAssistant, mqtt_mock
+):
+    """The appliance never reports what it is doing, so neither do we.
+
+    `CompressorRunning` stays false even while the appliance is actively
+    cooling, so deriving hvac_action from it reported IDLE permanently.
+    Reporting nothing is honest; reporting "idle" while it cools is not.
+    """
+    await setup_climate(hass, mqtt_mock, Power1=True, CompressorRunning=False)
+    zone1 = hass.states.get(ZONE_1_ENTITY)
+    assert zone1.state == HVACMode.COOL
+    assert zone1.attributes.get("hvac_action") is None
+
+
+async def test_hvac_action_is_off_when_the_zone_is_off(
+    hass: HomeAssistant, mqtt_mock
+):
+    """Power IS reported, so that much can be stated."""
+    from homeassistant.components.climate import HVACAction
+
+    await setup_climate(hass, mqtt_mock, Power1=False)
+    zone1 = hass.states.get(ZONE_1_ENTITY)
+    assert zone1.attributes.get("hvac_action") == HVACAction.OFF

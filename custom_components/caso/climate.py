@@ -113,15 +113,32 @@ class CasoZoneClimate(CasoEntity, ClimateEntity):
 
     @property
     def hvac_action(self) -> HVACAction | None:
+        """What the appliance is doing right now — or None, because it does not say.
+
+        The obvious source is `CompressorRunning`, and this used to use it.
+        But that field stays `false` even while the appliance is plainly
+        cooling: driven from 10 °C to 7 °C over five minutes, it never
+        flipped. The appliance certainly has a compressor — CASO sell this
+        model with it — the firmware just never reports on it.
+
+        So reading it would report IDLE permanently, which is a confident
+        lie rather than an absence. `None` means "not known", which is the
+        truth, and Home Assistant renders it as nothing at all.
+
+        Deriving it instead — cooling whenever the temperature is above the
+        setpoint — was considered and rejected. It would be right most of
+        the time and wrong during a compressor's off-cycle, and a plausible
+        guess presented as a device reading is the thing this integration
+        avoids everywhere else.
+
+        Power is different: that IS reported, so OFF is stated when the zone
+        is off.
+        """
         if self.coordinator.data is None:
             return None
         if not self.coordinator.data.power(self._zone):
             return HVACAction.OFF
-        return (
-            HVACAction.COOLING
-            if self.coordinator.data.compressor_running
-            else HVACAction.IDLE
-        )
+        return None
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         await self._async_set_power(hvac_mode is not HVACMode.OFF)

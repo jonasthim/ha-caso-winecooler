@@ -120,6 +120,19 @@ pattern as the command enum carrying commands this model ignores.
 the field stayed false because there was nothing to report. That inverted
 cause and effect.)
 
+Worth ruling out explicitly, since it is the obvious suspicion: the polarity
+is not simply inverted. The field held the same value across two genuinely
+different physical states — idle at setpoint, and actively cooling. A
+constant cannot encode a state that changed, whichever way it is read.
+Inverting it would give "permanently running", which is equally wrong.
+
+What cannot be ruled out is that the field means something other than its
+name suggests — a fault flag, a request bit, something else. With only one
+observed value there is nothing to tell those readings apart. That is why
+the integration does not reinterpret it: any interpretation of a constant
+is unfalsifiable. `hvac_action` reports `None` — not known — rather than
+picking a story.
+
 `SET_ECO_MODE` (2021) is in the enum but **does nothing on this unit.** It
 was sent with the decompiled `{"Enabled": bool}` payload and again with an
 empty payload, with a human listening: neither produced the confirmation

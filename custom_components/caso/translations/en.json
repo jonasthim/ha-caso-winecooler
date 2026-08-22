@@ -44,14 +44,6 @@
       "zone_2_light": {
         "name": "Lower light"
       }
-    },
-    "binary_sensor": {
-      "compressor": {
-        "name": "Compressor"
-      },
-      "fan": {
-        "name": "Fan"
-      }
     }
   }
 }

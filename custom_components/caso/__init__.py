@@ -13,7 +13,6 @@ from .coordinator import CasoCoordinator
 PLATFORMS: list[Platform] = [
     Platform.CLIMATE,
     Platform.LIGHT,
-    Platform.BINARY_SENSOR,
 ]
 
 type CasoConfigEntry = ConfigEntry[CasoCoordinator]

@@ -86,6 +86,37 @@ A power-cycle is the reliable recovery — a WiFi deauth is not.
 
 ### Home Assistant's Mosquitto add-on — DONE, it cannot be used
 
+### Compressor and fan — DONE, this model has neither to report
+
+Driven to cool for real: one zone's setpoint dropped below its current
+temperature, and it fell 10 °C → 8 → 7 over about five minutes. Throughout,
+`CompressorRunning` and `FanRunning` stayed `false` in the raw decrypted
+payload, and **no other field changed** — the temperatures were the only
+thing that moved.
+
+So this unit is **thermoelectric**, with no compressor, and those fields
+describe hardware it does not have. Applied: **both binary sensors were
+deleted.** A reading of "not running" while the appliance is plainly
+cooling is worse than no reading.
+
+Noted in passing, not chased: an absolute set of 5 on zone 2 landed on 6,
+while zone 1 accepts 5 exactly. Possibly a per-zone floor, possibly
+rounding. One observation.
+
+### Poll reliability — DONE
+
+Over 24 hours: one broker connection, **zero disconnects**, and every
+answered poll returned in about a second — nowhere near the 10-second
+timeout. The unavailability originally reported turned out to be almost
+entirely fallout from the TLS experiments above.
+
+Two real residuals, both since fixed: the appliance **occasionally ignores
+a request outright** (rare, and not a slowness problem, since answered polls
+are ~1 s) — so a poll now makes two attempts rather than waiting longer. And
+the status topic carries **non-CASO traffic around each reconnect**, which
+was being logged as a warning; that is now debug, since it is not a fault.
+
+
 Tested: the add-on's `go-auth` plugin rejects the appliance's anonymous
 CONNECT with return code 5, even with `allow_anonymous true` forced
 through the `customize` hook. A separate broker is mandatory.
@@ -93,28 +124,6 @@ through the `customize` hook. A separate broker is mandatory.
 ---
 
 ## Still open
-
-### The compressor and fan sensors have only ever been seen off
-
-`CompressorRunning` and `FanRunning` arrive as real booleans and are wired
-straight through to the two binary sensors. But **both have only ever been
-observed as `false`** — on every capture, and in the test fixture. The
-appliance has been sitting at its setpoints throughout, so there has been
-no reason for either to run.
-
-So the meaning of these fields is inferred from their names. Likely
-correct, never confirmed.
-
-- [ ] Drop one zone's setpoint 4-5 °C below its current temperature, so the
-      appliance has to cool.
-- [ ] Watch `binary_sensor` compressor (and fan) over the next few minutes,
-      and listen to the appliance.
-- [ ] Record: the sensors turned on while it was audibly cooling / they
-      stayed off.
-- [ ] Restore the setpoint.
-- [ ] Apply: if they stayed off while the appliance was plainly running,
-      the fields mean something else — capture the raw payload while it is
-      cooling and compare against a payload taken at rest.
 
 ### The Fahrenheit mapping
 

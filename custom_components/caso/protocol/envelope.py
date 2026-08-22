@@ -19,6 +19,17 @@ class CasoProtocolError(Exception):
     """Raised when a message cannot be framed or unframed."""
 
 
+class CasoForeignMessage(CasoProtocolError):
+    """Raised for traffic that is not one of this protocol's messages at all.
+
+    The appliance's status topic carries occasional traffic that is not a
+    CASO envelope — a broker last-will, or a connect-time handshake. That is
+    not a fault, so callers should ignore it quietly. It is deliberately
+    distinct from a message that IS ours and failed to decrypt or parse,
+    which is a real problem worth reporting.
+    """
+
+
 _KNOWN_MESSAGE_TYPES = frozenset(StatusMessage) | frozenset(WineCoolerCommand)
 
 
@@ -68,10 +79,10 @@ def parse(raw: str | bytes) -> ParsedMessage:
     try:
         envelope = json.loads(raw)
     except (ValueError, TypeError) as err:
-        raise CasoProtocolError("message is not valid JSON") from err
+        raise CasoForeignMessage("message is not valid JSON") from err
 
     if not isinstance(envelope, dict) or "MessageTypeId" not in envelope:
-        raise CasoProtocolError("message has no MessageTypeId")
+        raise CasoForeignMessage("message has no MessageTypeId")
 
     try:
         message_type = int(envelope["MessageTypeId"])

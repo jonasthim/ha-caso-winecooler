@@ -30,11 +30,3 @@ async def test_turning_a_light_on_publishes_its_command(hass: HomeAssistant, mqt
     types = published_types(mqtt_mock)
     assert 2004 in types
     assert 2006 not in types  # never the other zone
-
-
-async def test_binary_sensors_reflect_state(hass: HomeAssistant, mqtt_mock):
-    await setup_integration(hass, mqtt_mock, CompressorRunning=True, FanRunning=False)
-    assert (
-        hass.states.get("binary_sensor.caso_wine_cooler_compressor").state == STATE_ON
-    )
-    assert hass.states.get("binary_sensor.caso_wine_cooler_fan").state == STATE_OFF

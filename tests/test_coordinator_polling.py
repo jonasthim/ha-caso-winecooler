@@ -1,6 +1,7 @@
 """Coordinator polling and availability."""
 
 import json
+from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import async_fire_mqtt_message
@@ -175,4 +176,95 @@ async def test_goes_unavailable_after_three_missed_polls(
 
     assert coordinator.last_update_success is False
 
+    await coordinator.async_stop()
+
+
+async def test_a_dropped_request_is_retried_within_the_same_poll(
+    hass: HomeAssistant, mqtt_mock
+):
+    """The appliance sometimes ignores a request outright.
+
+    Observed on hardware: when it answers, it answers in about a second, so
+    a timeout means the request was dropped rather than that the appliance
+    was slow. One retry inside the poll recovers it, without waiting longer
+    or being quicker to call the device gone.
+    """
+    coordinator = CasoCoordinator(hass, DEVICE_ID, 60)
+    await coordinator.async_start()
+
+    attempts = {"n": 0}
+    real_publish = mqtt_mock.async_publish
+
+    async def _ignore_the_first_request(topic, payload, *args, **kwargs):
+        result = await real_publish(topic, payload, *args, **kwargs)
+        if topic.endswith("/r"):
+            attempts["n"] += 1
+            if attempts["n"] >= 2:  # answer only the retry
+                hass.loop.call_later(
+                    0.05, async_fire_mqtt_message, hass, TOPIC_S, state_message()
+                )
+        return result
+
+    with patch.object(
+        mqtt_mock, "async_publish", side_effect=_ignore_the_first_request
+    ):
+        await coordinator.async_refresh()
+
+    assert attempts["n"] == 2, "the dropped request should have been retried once"
+    assert coordinator.last_update_success is True
+    assert coordinator.data is not None
+    await coordinator.async_stop()
+
+
+async def test_foreign_traffic_is_ignored_without_warning(
+    hass: HomeAssistant, mqtt_mock, caplog
+):
+    """The status topic carries non-CASO traffic around every reconnect.
+
+    A last-will or handshake message is not a fault. Warning about it would
+    train users to ignore warnings, so it is logged at debug and nothing
+    else changes.
+    """
+    coordinator = CasoCoordinator(hass, DEVICE_ID, 60)
+    await coordinator.async_start()
+    async_fire_mqtt_message(hass, TOPIC_S, state_message(Temperature1=11.0))
+    await hass.async_block_till_done()
+    assert coordinator.data.temperature_1 == 11.0
+
+    caplog.clear()
+    async_fire_mqtt_message(hass, TOPIC_S, "not json at all")
+    await hass.async_block_till_done()
+
+    assert "Undecodable" not in caplog.text
+    assert not [r for r in caplog.records if r.levelname in ("WARNING", "ERROR")]
+    # and the good state is untouched
+    assert coordinator.data.temperature_1 == 11.0
+    await coordinator.async_stop()
+
+
+async def test_a_real_decrypt_failure_still_warns(
+    hass: HomeAssistant, mqtt_mock, caplog
+):
+    """A message that IS ours but will not decrypt is a genuine problem."""
+    import json
+
+    coordinator = CasoCoordinator(hass, DEVICE_ID, 60)
+    await coordinator.async_start()
+    caplog.clear()
+
+    async_fire_mqtt_message(
+        hass,
+        TOPIC_S,
+        json.dumps(
+            {
+                "DeviceTypeId": 1001,
+                "MessageTypeId": 1002,
+                "Version": "1.2",
+                "Payload": "!!!not base64!!!",
+                "ModuleTypeId": 0,
+            }
+        ),
+    )
+    await hass.async_block_till_done()
+    assert "Undecodable" in caplog.text
     await coordinator.async_stop()

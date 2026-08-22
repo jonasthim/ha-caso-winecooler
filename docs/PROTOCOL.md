@@ -81,6 +81,13 @@ addressing with `ModuleTypeId 0` is correct.
 
 ### Commands this appliance does not implement
 
+**`CompressorRunning` and `FanRunning` are never populated on this unit.**
+It was driven to cool for real — one zone from 10 °C to 7 °C over five
+minutes — and both fields stayed `false` throughout, with no other field in
+the payload changing. This model is **thermoelectric**: it has no
+compressor, so the fields exist in the schema but describe hardware it does
+not have. A compressor-based model in the range may well populate them.
+
 `SET_ECO_MODE` (2021) is in the enum but **does nothing on this unit.** It
 was sent with the decompiled `{"Enabled": bool}` payload and again with an
 empty payload, with a human listening: neither produced the confirmation
@@ -107,6 +114,10 @@ Confirmed against a live appliance on firmware 3.1.5:
   `{"Temperature": N, "IsCelsius": true}` payload and `ModuleTypeId 0` moves
   the zone directly to the requested value, with the other zone untouched.
 - `Temperature1` is the **upper** compartment, `Temperature2` the lower.
+- The two zones may not share the same lower bound. Zone 1 accepts a
+  setpoint of 5; an absolute set of 5 on zone 2 landed on 6. One
+  observation only — it may be a per-zone floor or a rounding quirk, and it
+  has not been chased.
 
 - On connecting to a broker it SUBSCRIBEs to its request topic
   (`caso/1001/<device>/r`) and PUBLISHes its current state to its status

@@ -39,7 +39,6 @@ async def test_setup_completes_when_the_reply_arrives_asynchronously(
     assert hass.states.get(ZONE_1_ENTITY) is not None
     assert hass.states.get(ZONE_1_ENTITY).state != "unavailable"
     assert hass.states.get("light.caso_wine_cooler_upper_light") is not None
-    assert hass.states.get("binary_sensor.caso_wine_cooler_compressor") is not None
 
 
 async def test_setup_fails_when_the_appliance_never_answers(

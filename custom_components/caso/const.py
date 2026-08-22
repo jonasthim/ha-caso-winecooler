@@ -26,6 +26,13 @@ MAX_STEPS_PER_CALL = 20
 # what "not answering" means.
 REPLY_TIMEOUT = 10.0
 
+# Attempts per poll cycle. Observed on real hardware: when the appliance
+# answers it answers in about a second, but it occasionally ignores a
+# request outright. So a timeout means the request was dropped, not that the
+# appliance was slow, and asking again is a better response than waiting
+# longer. Both attempts go through the same paced publish path.
+POLL_ATTEMPTS = 2
+
 # PROVISIONAL, pending the "Absolute setpoint" section of
 # docs/LIVE-CHECKLIST.md. The one probe run so far
 # (scripts/probe_set_temperature.py) never received a reply to its initial

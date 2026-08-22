@@ -36,7 +36,7 @@ better to know now than after an hour of setup.
 
 ## What you get
 
-One device with six entities:
+One device with four entities:
 
 | Entity | What it does |
 | --- | --- |
@@ -44,14 +44,12 @@ One device with six entities:
 | `climate` — Lower | Same, for the lower compartment |
 | `light` — Upper light | The upper compartment's interior light |
 | `light` — Lower light | The lower compartment's interior light |
-| `binary_sensor` — Compressor | Whether the compressor is running |
-| `binary_sensor` — Fan | Whether the fan is running |
 
 Setpoints are settable from 5 °C to 20 °C. The appliance is polled about
 once a minute, and a change you make is confirmed by reading the appliance
 back rather than assumed.
 
-There is no eco-mode entity — see [What is and isn't
+There are no eco-mode, compressor or fan entities — see [What is and isn't
 tested](#what-is-and-isnt-tested).
 
 ## Installing
@@ -88,11 +86,22 @@ setting a temperature moves that zone directly, without disturbing the
 other. Every entity has been seen working against the real device, with
 the appliance firewalled off from the internet entirely.
 
-**Known not to work on this model: eco mode.** The command exists in the
-protocol, but this appliance ignores it — so no eco entity is provided,
-rather than giving you a switch that does nothing. Other CASO models may
-well implement it; the command set appears to be shared across the whole
-product line.
+**Known not to work on this model.** Two things exist in the protocol but do
+nothing here, so neither is exposed rather than shipping controls and
+readings that lie:
+
+*Eco mode.* The command is ignored — sent with both plausible payload
+shapes, with someone listening, and the appliance never acknowledged it.
+
+*Compressor and fan status.* The appliance was made to cool for real — one
+zone driven from 10 °C down to 7 °C over five minutes — and throughout,
+both fields stayed `false` and no other field in the payload changed. **This
+model is thermoelectric and has no compressor**, so those fields are never
+populated. A sensor permanently reading "not running" while the appliance
+cools is worse than no sensor.
+
+Both may work on other CASO models; the command set appears to be shared
+across the whole product line.
 
 **Not tested.** Fahrenheit mode — the appliance has only ever been seen
 reporting Celsius. There's a procedure in

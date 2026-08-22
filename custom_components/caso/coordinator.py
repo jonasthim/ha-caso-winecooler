@@ -20,6 +20,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
+    POLL_ATTEMPTS,
     COMMAND_CONFIRM_DELAY,
     COMMAND_MIN_GAP,
     DEVICE_TYPE_WINE_COOLER,
@@ -28,7 +29,12 @@ from .const import (
     REPLY_TIMEOUT,
 )
 from .devices.winecooler import CasoStateError, WineCoolerState
-from .protocol.envelope import CasoProtocolError, build, parse
+from .protocol.envelope import (
+    CasoForeignMessage,
+    CasoProtocolError,
+    build,
+    parse,
+)
 from .protocol.messages import StatusMessage, WineCoolerCommand
 
 _LOGGER = logging.getLogger(__name__)
@@ -86,6 +92,12 @@ class CasoCoordinator(DataUpdateCoordinator[WineCoolerState]):
         """Decode one message from the appliance."""
         try:
             parsed = parse(msg.payload)
+        except CasoForeignMessage as err:
+            # Not our protocol at all — a last-will or a connect-time
+            # handshake sharing the topic. Observed around every reconnect,
+            # so warning about it would train users to ignore warnings.
+            _LOGGER.debug("Ignoring foreign message from %s: %s", self.device_id, err)
+            return
         except CasoProtocolError as err:
             if not self._decrypt_failing:
                 self._decrypt_failing = True
@@ -121,15 +133,26 @@ class CasoCoordinator(DataUpdateCoordinator[WineCoolerState]):
         and `async_config_entry_first_refresh()` would leave the entry stuck
         in SETUP_RETRY forever.
         """
-        self._state_received.clear()
-        await self.async_request_state()
-
-        try:
-            async with asyncio.timeout(REPLY_TIMEOUT):
-                await self._state_received.wait()
-        except TimeoutError:
-            pass
-        else:
+        # Two attempts per poll. The appliance answers in about a second
+        # when it answers at all, so a timeout does not mean "too slow" — it
+        # means the request was dropped. Asking once more costs one extra
+        # publish a minute in the rare failing case, and it is paced like any
+        # other, which is cheaper than either waiting longer or being quicker
+        # to declare the device gone.
+        for attempt in range(POLL_ATTEMPTS):
+            self._state_received.clear()
+            await self.async_request_state()
+            try:
+                async with asyncio.timeout(REPLY_TIMEOUT):
+                    await self._state_received.wait()
+            except TimeoutError:
+                if attempt + 1 < POLL_ATTEMPTS:
+                    _LOGGER.debug(
+                        "%s did not answer within %.0fs, asking once more",
+                        self.device_id,
+                        REPLY_TIMEOUT,
+                    )
+                continue
             # `_handle_message` has already published the new state; return
             # it so the coordinator's own bookkeeping agrees.
             return self.data

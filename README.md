@@ -95,10 +95,10 @@ shapes, with someone listening, and the appliance never acknowledged it.
 
 *Compressor and fan status.* The appliance was made to cool for real — one
 zone driven from 10 °C down to 7 °C over five minutes — and throughout,
-both fields stayed `false` and no other field in the payload changed. **This
-model is thermoelectric and has no compressor**, so those fields are never
-populated. A sensor permanently reading "not running" while the appliance
-cools is worse than no sensor.
+both fields stayed `false` and no other field in the payload changed. So
+they are dead on this firmware, whatever the reason, and a sensor
+permanently reading "not running" while the appliance cools is worse than
+no sensor.
 
 Both may work on other CASO models; the command set appears to be shared
 across the whole product line.

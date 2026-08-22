@@ -94,10 +94,16 @@ temperature, and it fell 10 °C → 8 → 7 over about five minutes. Throughout,
 payload, and **no other field changed** — the temperatures were the only
 thing that moved.
 
-So this unit is **thermoelectric**, with no compressor, and those fields
-describe hardware it does not have. Applied: **both binary sensors were
-deleted.** A reading of "not running" while the appliance is plainly
+So both fields are dead on this firmware. Applied: **both binary sensors
+were deleted** — a reading of "not running" while the appliance is plainly
 cooling is worse than no reading.
+
+The *reason* is still open, and an earlier note here claimed too much. It
+said the appliance was thermoelectric and so had nothing to report. But
+cooling 3 °C in five minutes, and holding 5 °C at all, both suggest it does
+have a compressor — thermoelectric cooling is slow and ambient-relative.
+Settling it needs the model number off the appliance's rating plate, which
+the protocol does not carry.
 
 Noted in passing, not chased: an absolute set of 5 on zone 2 landed on 6,
 while zone 1 accepts 5 exactly. Possibly a per-zone floor, possibly
@@ -124,6 +130,30 @@ through the `customize` hook. A separate broker is mandatory.
 ---
 
 ## Still open
+
+### What model is this, actually?
+
+The protocol carries `DeviceTypeId` (always `1001`), `FirmwareVersion` and
+`PowerPcbVersion`, but **no model name**. So the project knows it is "a CASO
+dual-zone wine cooler" and nothing more precise, which is why questions like
+"should this have a compressor?" cannot currently be answered.
+
+- [ ] Read the model number off the appliance's rating plate — usually
+      inside the door frame or on the back panel.
+- [ ] Look up its published specification: cooling technology
+      (compressor or thermoelectric), the per-zone temperature ranges, and
+      the capacity.
+- [ ] Compare against what has been observed: a 5–20 °C range on zone 1,
+      possibly a floor of 6 on zone 2, and roughly 3 °C of cooling in five
+      minutes.
+- [ ] Apply: record the model and its stated ranges in `docs/PROTOCOL.md`.
+      If the published per-zone ranges differ from the observed ones, the
+      published figures are the better source for `MIN_TEMP`/`MAX_TEMP` —
+      and would explain the zone 2 discrepancy.
+
+Worth doing because it settles three loose ends at once: whether the dead
+`CompressorRunning` field reflects absent hardware, whether the zones really
+have different floors, and what this integration should say it supports.
 
 ### The Fahrenheit mapping
 

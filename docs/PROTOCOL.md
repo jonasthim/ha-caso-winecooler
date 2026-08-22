@@ -84,9 +84,19 @@ addressing with `ModuleTypeId 0` is correct.
 **`CompressorRunning` and `FanRunning` are never populated on this unit.**
 It was driven to cool for real — one zone from 10 °C to 7 °C over five
 minutes — and both fields stayed `false` throughout, with no other field in
-the payload changing. This model is **thermoelectric**: it has no
-compressor, so the fields exist in the schema but describe hardware it does
-not have. A compressor-based model in the range may well populate them.
+the payload changing.
+
+Why is not established. An earlier version of this document asserted the
+appliance was thermoelectric and therefore had no compressor to report.
+That was an over-reach: cooling 3 °C in five minutes, and holding a 5 °C
+setpoint at all, both point towards a compressor rather than away from it,
+since thermoelectric cooling is slow and ambient-relative.
+
+So the honest statement is narrower: **these two fields are dead on this
+firmware.** Whether that is because the hardware lacks the parts, or simply
+because the firmware never fills them in, is unknown. They may be a
+leftover of a schema shared across CASO's whole range, in the same way the
+command enum carries commands this model ignores.
 
 `SET_ECO_MODE` (2021) is in the enum but **does nothing on this unit.** It
 was sent with the decompiled `{"Enabled": bool}` payload and again with an

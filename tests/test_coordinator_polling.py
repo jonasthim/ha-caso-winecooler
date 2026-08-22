@@ -268,3 +268,29 @@ async def test_a_real_decrypt_failure_still_warns(
     await hass.async_block_till_done()
     assert "Undecodable" in caplog.text
     await coordinator.async_stop()
+
+
+async def test_foreign_message_logs_its_raw_payload(
+    hass: HomeAssistant, mqtt_mock, caplog
+):
+    """The bytes matter, not just the error.
+
+    This traffic appears only at connect and is not retained, so it can only
+    ever be identified by capturing it the one time it goes past. A debug
+    line saying "not valid JSON" without the payload would waste that
+    chance.
+    """
+    import logging
+
+    caplog.set_level(logging.DEBUG, logger="custom_components.caso.coordinator")
+    coordinator = CasoCoordinator(hass, DEVICE_ID, 60)
+    await coordinator.async_start()
+    caplog.clear()
+
+    async_fire_mqtt_message(hass, TOPIC_S, "\x00\x10some-handshake-bytes")
+    await hass.async_block_till_done()
+
+    assert "some-handshake-bytes" in caplog.text, "raw payload must be logged"
+    assert TOPIC_S in caplog.text, "topic must be logged"
+    assert not [r for r in caplog.records if r.levelname in ("WARNING", "ERROR")]
+    await coordinator.async_stop()

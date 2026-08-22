@@ -96,7 +96,18 @@ class CasoCoordinator(DataUpdateCoordinator[WineCoolerState]):
             # Not our protocol at all — a last-will or a connect-time
             # handshake sharing the topic. Observed around every reconnect,
             # so warning about it would train users to ignore warnings.
-            _LOGGER.debug("Ignoring foreign message from %s: %s", self.device_id, err)
+            #
+            # The raw payload is logged, not just the error: this message is
+            # transient and appears only at connect, so if it is ever to be
+            # identified, the bytes have to be captured the one time they go
+            # past. Truncated, and repr'd so non-printable bytes show.
+            _LOGGER.debug(
+                "Ignoring foreign message from %s on %s: %s — raw: %.300r",
+                self.device_id,
+                msg.topic,
+                err,
+                msg.payload,
+            )
             return
         except CasoProtocolError as err:
             if not self._decrypt_failing:

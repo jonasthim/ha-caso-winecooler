@@ -431,21 +431,64 @@ Every device type speaks the same envelope-level protocol
 likely identities for the non-envelope traffic seen on the status topic at
 connect, though that has not been confirmed.
 
-### `SetMqttServerCredentials` (1030) — untested, and potentially a much better setup
+### Retargeting the broker directly (1030) — untested, and the better idea
 
-This is the most interesting entry in that table. If the appliance can be
-told directly which broker to use, the entire DNS-override and firewall
-approach in [`SETUP.md`](SETUP.md) becomes unnecessary — you would point it
-at your broker and be done.
+The setup this project documents works by lying to the appliance: override
+DNS for `broker.casoapp.com` and block its route to the real one. That is a
+workaround. The app suggests there is a supported way.
 
-**Nobody has tried it, and the downside is not small.** Get it wrong and the
-appliance may be left pointing at a broker that does not exist, reachable
-by neither your network nor CASO's, with recovery possibly requiring a
-factory reset or re-pairing. `1036 UnpairWifiCredentials` and the three
-`Reboot*` commands suggest recovery paths exist, but that is inference.
+`SetMqttServerCredentials` (1030) carries:
 
-Anyone with an appliance they can afford to re-pair should try it. It would
-be a significantly better story than overriding DNS.
+```csharp
+CommonMqttServerCredentials {
+    string Server;
+    int Port;        // [Range(1, 65535)]
+    string Username;
+    string Password;
+}
+```
+
+The appliance answers `1031` on success or `1032` on failure. Two things
+follow, and both are significant:
+
+**No DNS override.** If the appliance can be told a hostname or IP
+directly, the override and the egress block both become unnecessary — the
+single hardest part of setting this up.
+
+**No anonymous broker.** The payload carries a username and password, so
+the appliance can authenticate. The requirement that the broker accept
+anonymous connections — which is what forces a dedicated broker, rules out
+Home Assistant's Mosquitto add-on, and makes the ACL necessary — may exist
+only because nothing has ever provisioned credentials.
+
+**None of this is tested**, and the risk is real: a bad value could leave
+the appliance pointed at a broker that does not exist, reachable from
+neither your network nor CASO's. `1036 UnpairWifiCredentials` and the three
+`Reboot*` commands suggest recovery paths, but that is inference from an
+enum, not something anyone has done.
+
+### Read the current setting first (1003 → 1004)
+
+Before changing anything, the appliance will say what it currently thinks.
+`RequestNetworkInformation` (1003) is answered by `1004`, carrying:
+
+```csharp
+CommonNetworkInformationMessage {
+    string IpAddress, SubnetMask, Gateway, Dns;
+    string WifiSsid, Hostname, FirmwareVersion;
+    int SignalStrength;
+    string BrokerHost; int BrokerPort;
+}
+```
+
+`BrokerHost` and `BrokerPort` are what the appliance believes it is
+connecting to, and `Dns` is the resolver it actually uses — which is what
+decides whether a DNS override applies at all. Both are invisible from the
+state payload.
+
+This is a **read-only** request and safe to send.
+[`scripts/network_info.py`](../scripts/network_info.py) does it and prints
+the result. It is also how you would confirm a `1030` had taken effect.
 
 ## What the vendor app's own models say
 

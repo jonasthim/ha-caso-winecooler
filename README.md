@@ -153,6 +153,9 @@ and need `paho-mqtt`, which is a development dependency only.
   since it never sends a command.
 - **`probe_set_temperature.py`** — check whether your appliance supports
   absolute setpoints. Sends exactly one command and puts the setting back.
+- **`network_info.py`** — ask the appliance which broker, DNS server and
+  network it is actually using. Read-only, and the fastest way to see why a
+  redirect is not working.
 - **`fake_appliance.py`** — pretend to be a wine cooler on any MQTT
   broker, so you can run the integration with no appliance at all:
 

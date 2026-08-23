@@ -467,6 +467,54 @@ neither your network nor CASO's. `1036 UnpairWifiCredentials` and the three
 `Reboot*` commands suggest recovery paths, but that is inference from an
 enum, not something anyone has done.
 
+### Wi-Fi provisioning and pairing (1009-1013, 1036)
+
+Worth documenting because it is the recovery path. If an appliance is ever
+factory reset — or you delete your CASO account and later need to move it
+to a new router — this is what the vendor app does, and none of it involves
+the cloud.
+
+An unpaired appliance broadcasts its own access point. The app recognises
+it by SSID, in one of two forms:
+
+```
+caso-<12 hex>                  older firmware: the MAC
+caso-<4 digits>-<12 hex>       newer: DeviceTypeId then MAC
+```
+
+So this appliance would appear as `caso-1001-<its mac>`.
+
+The provisioning messages are:
+
+```csharp
+1009 WifiConnectionInformation   { string Ssid; string PreSharedKey; }
+1010 WifiConnectionInformationAcknowledge   { }        // empty
+1011 SendPairingCode             { string PairingCode; }
+1012 PairingCodeOk               { }                   // empty
+1013 PairingCodeNotOk            { }                   // empty
+1036 UnpairWifiCredentials                             // the way back
+```
+
+**No account token is sent to the appliance.** The model does carry a
+`UniqueApiToken`, but it is marked `[JsonIgnore]`, so it never reaches the
+device — the link between an appliance and a CASO account is made
+app-side against the REST API, not on the appliance itself. That strongly
+suggests an appliance can be provisioned onto a network without a vendor
+account, though nobody here has done it.
+
+**What is not established: the transport used during pairing.** While the
+appliance is its own access point there is no broker yet, and the model
+assemblies do not say how the app reaches it — that lives in the platform
+layer, which has not been examined. Nor is `broker.casoapp.com` hardcoded
+anywhere in the managed assemblies; the app appears to learn it from the
+REST API, and the appliance stores its own copy, which is what `1004`
+reports and `1030` sets.
+
+So the message shapes here are solid and the SSID pattern is solid, but
+anyone actually re-provisioning an appliance would still have to work out
+how to deliver `1009` to it. That is the missing piece, and it is the piece
+worth having before you need it.
+
 ### Read the current setting first (1003 → 1004)
 
 Before changing anything, the appliance will say what it currently thinks.

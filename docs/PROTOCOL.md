@@ -461,11 +461,122 @@ anonymous connections — which is what forces a dedicated broker, rules out
 Home Assistant's Mosquitto add-on, and makes the ACL necessary — may exist
 only because nothing has ever provisioned credentials.
 
-**None of this is tested**, and the risk is real: a bad value could leave
-the appliance pointed at a broker that does not exist, reachable from
-neither your network nor CASO's. `1036 UnpairWifiCredentials` and the three
+**None of this is tested, and there is no way to verify it took.** Since
+`1004` does not report `BrokerHost` on this firmware, a `1030` cannot be
+confirmed by reading the setting back — the only evidence would be the
+appliance's behaviour afterwards. That removes the obvious safety net, and
+the risk is real: a bad value could leave the appliance pointed at a broker
+that does not exist, reachable from neither your network nor CASO's. `1036 UnpairWifiCredentials` and the three
 `Reboot*` commands suggest recovery paths, but that is inference from an
 enum, not something anyone has done.
+
+### Wi-Fi provisioning and pairing (1009-1013, 1036)
+
+Worth documenting because it is the recovery path. If an appliance is ever
+factory reset — or you delete your CASO account and later need to move it
+to a new router — this is what the vendor app does, and none of it involves
+the cloud.
+
+An unpaired appliance broadcasts its own access point. The app recognises
+it by SSID, in one of two forms:
+
+```
+caso-<12 hex>                  older firmware: the MAC
+caso-<4 digits>-<12 hex>       newer: DeviceTypeId then MAC
+```
+
+So this appliance would appear as `caso-1001-<its mac>`.
+
+The provisioning messages are:
+
+```csharp
+1009 WifiConnectionInformation   { string Ssid; string PreSharedKey; }
+1010 WifiConnectionInformationAcknowledge   { }        // empty
+1011 SendPairingCode             { string PairingCode; }
+1012 PairingCodeOk               { }                   // empty
+1013 PairingCodeNotOk            { }                   // empty
+1036 UnpairWifiCredentials                             // the way back
+```
+
+**No account token is sent to the appliance.** The model does carry a
+`UniqueApiToken`, but it is marked `[JsonIgnore]`, so it never reaches the
+device — the link between an appliance and a CASO account is made
+app-side against the REST API, not on the appliance itself. That strongly
+suggests an appliance can be provisioned onto a network without a vendor
+account, though nobody here has done it.
+
+**What is not established: how the app talks to an appliance at all.**
+
+This was searched for properly and not found, which is worth recording so
+nobody repeats it. Across all 229 decompiled assemblies plus 21 MB of Java
+dex:
+
+- **No MQTT client is used by any CASO assembly.** `MQTTnet` is bundled but
+  nothing references it except itself. No Java MQTT library — no Paho, no
+  HiveMQ, nothing — appears in the dex.
+- **No CASO assembly references SignalR or WebSockets.** Those framework
+  assemblies ship, but only as part of the runtime.
+- **The cloud REST API carries no command relay.** `CasoControlApiClient`
+  exposes only account and device management: `GetUserDevice`,
+  `AddUserDevice`, device sharing, push tokens, scheduled jobs, firmware
+  information. Nothing that would carry a `1002` payload or a command.
+
+That last point independently corroborates the earlier finding that the
+vendor cloud API cannot be used to read temperature or control the
+appliance — from the other direction, by showing the endpoints simply do
+not exist.
+
+What was found is the message *construction*: the business-layer classes
+build these envelopes and hand back JSON strings. What transmits them is
+elsewhere. It may be in an assembly not identified by name, wired through
+dependency injection with the configuration held somewhere unexamined, or
+in a native component. This search used `strings` over assemblies and dex,
+so treat all of the above as "not found by that method" rather than proven
+absent.
+
+The practical consequence: the message shapes and the SSID pattern are
+solid, but anyone re-provisioning an appliance still has to work out how to
+deliver `1009` to it. That is the open piece.
+
+So the message shapes here are solid and the SSID pattern is solid, but
+anyone actually re-provisioning an appliance would still have to work out
+how to deliver `1009` to it. That is the missing piece, and it is the piece
+worth having before you need it.
+
+### What 1003/1004 and 1005/1006 actually return
+
+Two queryable messages beyond state, both read-only and safe.
+
+**`1003` → `1004`**, observed on firmware 3.1.5 — eight fields:
+
+```
+IpAddress  SubnetMask  Gateway  Dns
+WifiSsid   Hostname    FirmwareVersion   SignalStrength
+```
+
+**`1005` → `1006`** is identity only: `DeviceId`, `DeviceTypeId`,
+`PcbVersion`, `WifiPcbVersion`.
+
+**Neither carries `BrokerHost` or `BrokerPort`**, even though the vendor
+app's `CommonNetworkInformationMessage` defines both. This firmware simply
+does not populate them — the same pattern as `CompressorRunning`,
+`FanRunning` and the eco fields. The model describes the product line, not
+this appliance.
+
+The consequence is worth stating plainly: **the appliance cannot be asked
+which broker it is configured for.** That it is using yours is inferred
+from the fact that it connects, and there is no way to confirm it directly.
+
+Two things the reply does establish:
+
+`Dns` names the resolver the appliance actually queries. On the tested unit
+it is the network gateway, which is the same device carrying the
+`broker.casoapp.com` override — so the warning in
+[`SETUP.md`](SETUP.md) that an override only works if it is on the
+appliance's own resolver is **observed**, not merely reasoned.
+
+`Hostname` is `caso-<DeviceTypeId>-<mac>`, matching the access-point naming
+pattern used for pairing. The same identifier appears in both places.
 
 ### Wi-Fi provisioning and pairing (1009-1013, 1036)
 
@@ -561,7 +672,7 @@ state payload.
 
 This is a **read-only** request and safe to send.
 [`scripts/network_info.py`](../scripts/network_info.py) does it and prints
-the result. It is also how you would confirm a `1030` had taken effect.
+the result.
 
 ## What the vendor app's own models say
 

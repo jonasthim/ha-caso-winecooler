@@ -149,6 +149,12 @@ Networks → your network → DHCP → Static DNS**.
 **It has to be the DNS server the appliance actually uses.** If the
 appliance gets a different resolver over DHCP, the override never applies.
 
+This is observed, not just sensible: asking a live appliance for its network
+information (`scripts/network_info.py`) returns the resolver it queries, and
+on the tested unit that is the network gateway — the same device carrying
+the override. If yours reports something else, the override belongs there
+instead.
+
 ## Step 3 — Let it through the firewall
 
 If the appliance is on an isolated IoT VLAN, allow it out to your broker:

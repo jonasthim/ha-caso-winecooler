@@ -6,16 +6,18 @@ changed.
 
     python scripts/network_info.py --host BROKER --device DEVICE_ID
 
-Useful for three things the state payload cannot tell you:
+Useful for two things the state payload cannot tell you:
 
-  * which broker the appliance is actually configured for (BrokerHost /
-    BrokerPort) — the DNS override works by lying to it about a hostname,
-    so this shows what it believes;
-  * which DNS server it is using, which is what decides whether your
-    override applies at all;
-  * its IP, SSID and signal strength, for diagnosing a flaky connection.
+  * which DNS server the appliance actually queries, which is what decides
+    whether a hostname override applies to it at all;
+  * its IP, gateway, SSID, hostname and signal strength, for diagnosing a
+    flaky connection.
 
-The field names come from the vendor app's own CommonNetworkInformationMessage.
+NOT available, despite the vendor app's model defining them: BrokerHost and
+BrokerPort. Firmware 3.1.5 does not populate them here, and `1005`/`1006`
+(identity) does not carry them either. So the appliance cannot be asked
+which broker it is configured for — that remains an inference. The script
+reports them if a firmware ever does send them.
 """
 
 from __future__ import annotations
@@ -39,9 +41,10 @@ from custom_components.caso.protocol.envelope import (  # noqa: E402
 )
 from custom_components.caso.protocol.messages import StatusMessage  # noqa: E402
 
+# Observed on firmware 3.1.5. BrokerHost/BrokerPort are in the vendor
+# model but absent from the reply on that firmware, so they are reported
+# only if present rather than shown as blank.
 INTERESTING = [
-    ("BrokerHost", "broker the appliance is configured for"),
-    ("BrokerPort", "broker port"),
     ("IpAddress", "appliance IP"),
     ("SubnetMask", "subnet mask"),
     ("Gateway", "gateway"),
@@ -111,10 +114,17 @@ def main() -> int:
         )
         return 1
 
-    width = max(len(label) for _, label in INTERESTING)
-    for key, label in INTERESTING:
+    optional = [("BrokerHost", "configured broker"), ("BrokerPort", "broker port")]
+    width = max(len(label) for _, label in INTERESTING + optional)
+    for key, label in INTERESTING + optional:
         if key in reply:
             print(f"  {label:<{width}} : {reply[key]}")
+    absent = [k for k, _ in optional if k not in reply]
+    if absent:
+        print(
+            f"\n  ({', '.join(absent)} not sent by this firmware — expected on "
+            "3.1.5; the appliance cannot be asked which broker it uses)"
+        )
     extra = {k: v for k, v in reply.items() if k not in dict(INTERESTING)}
     if extra:
         print("\nother fields returned:")

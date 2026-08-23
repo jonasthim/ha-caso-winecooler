@@ -128,6 +128,20 @@ to be valid. **If you experiment by hand, be equally careful** — don't
 script bursts of commands, and don't probe unknown message IDs to see what
 happens.
 
+## Is there an official API?
+
+Yes, a limited one. CASO publish an API-key-authenticated
+[Smart Kitchen API](https://publickitchenapi.casoapp.com/swagger/index.html)
+with two wine cooler endpoints: read status, and set a light.
+
+It returns temperatures, but it is the *last stored* status from CASO's
+cloud rather than a live reading, the only control is the light, and it
+needs an account, an API key and internet at both ends.
+
+This integration talks to the appliance directly instead: live state, full
+control, and nothing leaves your network. See
+[`docs/PROTOCOL.md`](docs/PROTOCOL.md) for the comparison.
+
 ## How it works
 
 [`docs/PROTOCOL.md`](docs/PROTOCOL.md) is a full write-up of the

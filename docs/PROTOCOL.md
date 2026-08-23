@@ -686,17 +686,66 @@ contradict a plausible-but-wrong assumption made before the live capture:
   or what the field controls, because nothing was ever observed to change
   it. It is deliberately not surfaced as an entity rather than guessed at.
 
-## What the vendor cloud API can and cannot tell you
+## The vendor cloud APIs
 
-The vendor also exposes a REST API at `controlapi.casoapp.com`. It is worth
-noting explicitly: **that API never carries temperature at all** — its
-responses are limited to device metadata (identity/registration-type
-information), never `Temperature1`/`Temperature2`/setpoints/power/light
-state. There is no way to poll current temperature or setpoint through the
-vendor cloud. This is precisely why this integration exists as a local MQTT
-client rather than a cloud-polling integration: cloud polling cannot
-substitute for reading the appliance's own MQTT state, because the data
-this integration needs is simply not present in the cloud API's responses.
+There are two, and an earlier version of this document was wrong about
+them. It stated flatly that "the vendor cloud API never carries
+temperature". That is true of one API and false of the other.
+
+### `controlapi.casoapp.com` — the app's own API
+
+Account and device management only. `GetUserDevice`, `AddUserDevice`,
+device sharing, push tokens, scheduled jobs, firmware information. Its
+responses carry device metadata, never temperatures or setpoints. This is
+the API the original observation was about, and for this one the claim
+holds.
+
+### `publickitchenapi.casoapp.com` — a documented public API
+
+CASO publish an OpenAPI spec at `/swagger/v1.1/swagger.json`, titled
+"CASO Smart Kitchen API v1.1". It is API-key authenticated and, as of
+writing, exposes exactly two wine cooler endpoints:
+
+```
+POST /api/v1.1/Winecooler/Status    -> full status
+POST /api/v1.1/Winecooler/SetLight  -> { technicalDeviceId, zone, lightOn }
+```
+
+**`Status` does return temperatures**, contradicting the earlier claim:
+
+```
+temperature1, targetTemperature1, temperature2, targetTemperature2,
+power1, power2, light1, light2, temperatureUnit, logTimestampUtc, hint
+```
+
+So a cloud-polling integration is possible, within limits worth being
+precise about:
+
+- It is the **last stored** status, by CASO's own description — cached
+  cloud state rather than a live read. `logTimestampUtc` says how stale.
+- **Light is the only control.** No setpoint, no power, no eco.
+- It needs an API key, a CASO account, and internet on both sides. An
+  appliance firewalled off from the internet stops updating it entirely.
+
+None of which undermines the case for talking to the appliance directly —
+live state, full control, and no dependence on a vendor or an account. But
+"the cloud cannot tell you the temperature" was too strong, and it is
+corrected here.
+
+### It also confirms the zone mapping
+
+The `SetLight` documentation defines `zone` as:
+
+```
+0: all zones
+1: zone 1 - starting from top to bottom
+2: zone 2
+```
+
+So **zone 1 is the top compartment**, from CASO's own documentation. That
+is a third independent confirmation, after reading the panel and the
+`WineCoolerCommandTargetZone` enum, and it also confirms `0` means all
+zones.
 
 ## Setting the temperature: two ways, both verified
 

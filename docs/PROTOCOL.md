@@ -431,117 +431,51 @@ Every device type speaks the same envelope-level protocol
 likely identities for the non-envelope traffic seen on the status topic at
 connect, though that has not been confirmed.
 
-### Retargeting the broker directly (1030) — untested, and the better idea
+### Retargeting the broker directly (1030) — defined, but no evidence it works
 
 The setup this project documents works by lying to the appliance: override
-DNS for `broker.casoapp.com` and block its route to the real one. That is a
-workaround. The app suggests there is a supported way.
+DNS for `broker.casoapp.com` and block its route to the real one. The model
+library suggests a supported alternative exists. **The evidence that it
+does is weak, and this section previously oversold it.**
 
-`SetMqttServerCredentials` (1030) carries:
-
-```csharp
-CommonMqttServerCredentials {
-    string Server;
-    int Port;        // [Range(1, 65535)]
-    string Username;
-    string Password;
-}
-```
-
-The appliance answers `1031` on success or `1032` on failure. Two things
-follow, and both are significant:
-
-**No DNS override.** If the appliance can be told a hostname or IP
-directly, the override and the egress block both become unnecessary — the
-single hardest part of setting this up.
-
-**No anonymous broker.** The payload carries a username and password, so
-the appliance can authenticate. The requirement that the broker accept
-anonymous connections — which is what forces a dedicated broker, rules out
-Home Assistant's Mosquitto add-on, and makes the ACL necessary — may exist
-only because nothing has ever provisioned credentials.
-
-**None of this is tested, and there is no way to verify it took.** Since
-`1004` does not report `BrokerHost` on this firmware, a `1030` cannot be
-confirmed by reading the setting back — the only evidence would be the
-appliance's behaviour afterwards. That removes the obvious safety net, and
-the risk is real: a bad value could leave the appliance pointed at a broker
-that does not exist, reachable from neither your network nor CASO's. `1036 UnpairWifiCredentials` and the three
-`Reboot*` commands suggest recovery paths, but that is inference from an
-enum, not something anyone has done.
-
-### Wi-Fi provisioning and pairing (1009-1013, 1036)
-
-Worth documenting because it is the recovery path. If an appliance is ever
-factory reset — or you delete your CASO account and later need to move it
-to a new router — this is what the vendor app does, and none of it involves
-the cloud.
-
-An unpaired appliance broadcasts its own access point. The app recognises
-it by SSID, in one of two forms:
-
-```
-caso-<12 hex>                  older firmware: the MAC
-caso-<4 digits>-<12 hex>       newer: DeviceTypeId then MAC
-```
-
-So this appliance would appear as `caso-1001-<its mac>`.
-
-The provisioning messages are:
+What exists:
 
 ```csharp
-1009 WifiConnectionInformation   { string Ssid; string PreSharedKey; }
-1010 WifiConnectionInformationAcknowledge   { }        // empty
-1011 SendPairingCode             { string PairingCode; }
-1012 PairingCodeOk               { }                   // empty
-1013 PairingCodeNotOk            { }                   // empty
-1036 UnpairWifiCredentials                             // the way back
+1030 SetMqttServerCredentials
+     CommonMqttServerCredentials { string Server; int Port;
+                                   string Username; string Password; }
+1031 SetMqttServerCredentialsSuccessful   { }
+1032 SetMqttServerCredentialsFailed       { }
 ```
 
-**No account token is sent to the appliance.** The model does carry a
-`UniqueApiToken`, but it is marked `[JsonIgnore]`, so it never reaches the
-device — the link between an appliance and a CASO account is made
-app-side against the REST API, not on the appliance itself. That strongly
-suggests an appliance can be provisioned onto a network without a vendor
-account, though nobody here has done it.
+What does not exist: **any caller.** `SetMqttServerCredentials` appears in
+the decompiled app only as an enum value, an interface member, a
+message-builder method and two response-parsing cases. Nothing invokes it,
+and the string does not appear anywhere in the app's Java code either. So
+the consumer app never sends this message. It may exist for a factory or
+provisioning tool, or for the cloud backend, or be vestigial.
 
-**What is not established: how the app talks to an appliance at all.**
+That matters because of a pattern this appliance has established four times
+over. `CompressorRunning`, `FanRunning`, the eco fields, and
+`BrokerHost`/`BrokerPort` are all defined in the same model library and all
+dead on this firmware. **The library describes the product line's ambitions,
+not one appliance's behaviour.** A fifth entry with no caller at all is, if
+anything, weaker evidence than those were.
 
-This was searched for properly and not found, which is worth recording so
-nobody repeats it. Across all 229 decompiled assemblies plus 21 MB of Java
-dex:
+If it did work the payoff would be real — no DNS override, and credentials
+instead of an anonymous broker. But nobody should attempt it expecting it
+to work, and two things make an attempt worse than it looks:
 
-- **No MQTT client is used by any CASO assembly.** `MQTTnet` is bundled but
-  nothing references it except itself. No Java MQTT library — no Paho, no
-  HiveMQ, nothing — appears in the dex.
-- **No CASO assembly references SignalR or WebSockets.** Those framework
-  assemblies ship, but only as part of the runtime.
-- **The cloud REST API carries no command relay.** `CasoControlApiClient`
-  exposes only account and device management: `GetUserDevice`,
-  `AddUserDevice`, device sharing, push tokens, scheduled jobs, firmware
-  information. Nothing that would carry a `1002` payload or a command.
+- **It cannot be verified.** `1004` does not report `BrokerHost` on this
+  firmware, so a `1030` cannot be confirmed by reading the setting back.
+  The only evidence is subsequent behaviour.
+- **Failure costs the channel.** The broker the appliance is connected to
+  is the only way to reach it. A value that cannot subsequently be made
+  true leaves no way to send a correction.
 
-That last point independently corroborates the earlier finding that the
-vendor cloud API cannot be used to read temperature or control the
-appliance — from the other direction, by showing the endpoints simply do
-not exist.
-
-What was found is the message *construction*: the business-layer classes
-build these envelopes and hand back JSON strings. What transmits them is
-elsewhere. It may be in an assembly not identified by name, wired through
-dependency injection with the configuration held somewhere unexamined, or
-in a native component. This search used `strings` over assemblies and dex,
-so treat all of the above as "not found by that method" rather than proven
-absent.
-
-The practical consequence: the message shapes and the SSID pattern are
-solid, but anyone re-provisioning an appliance still has to work out how to
-deliver `1009` to it. That is the open piece.
-
-So the message shapes here are solid and the SSID pattern is solid, but
-anyone actually re-provisioning an appliance would still have to work out
-how to deliver `1009` to it. That is the missing piece, and it is the piece
-worth having before you need it.
+The safe form of the experiment, if anyone tries it, is to name the broker
+the appliance is *already* using, so that even complete success changes
+nothing about reachability — and to treat silence as the expected outcome.
 
 ### What 1003/1004 and 1005/1006 actually return
 
@@ -675,6 +609,15 @@ This is a **read-only** request and safe to send.
 the result.
 
 ## What the vendor app's own models say
+
+**Read this section with one caveat throughout.** The app's models cover
+CASO's whole product line, and this appliance implements a subset. Five
+things documented in them turned out to be dead here:
+`CompressorRunning`, `FanRunning`, the eco-mode fields, `BrokerHost` /
+`BrokerPort`, and — with no caller anywhere in the app — `1030` itself.
+A field or message existing in the model is evidence about what CASO
+build, not about what any given appliance does.
+
 
 The app is .NET MAUI, so its models decompile cleanly. They are the
 authority for field names, payload shapes and enum values — more reliable

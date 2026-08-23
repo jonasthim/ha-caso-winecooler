@@ -364,6 +364,89 @@ This integration enforces both a minimum inter-command gap and a single
 serialized command queue per device for exactly this reason (see
 `custom_components/caso/coordinator.py`).
 
+## Other CASO devices
+
+This integration handles `DeviceTypeId` 1001 only, but the app addresses a
+whole catalogue over the same transport and envelope:
+
+```
+1001  WineCooler                              <- this integration
+1002  WineCoolerTwoIndepentendZones           [sic]
+1003  WineCoolerSingleZone
+1011  WineCoolerAmbient
+1012  WineCoolerAmbientTwoIndepentendZones
+1013  WineCoolerAmbientSingleZone
+1021  WineCoolerStandalone
+1022  WineCoolerStandaloneTwoIndepentendZones
+1023  WineCoolerStandaloneSingleZone
+1101  MedicalCoolerSingleZone
+1201  SmartBbqCooler
+2000  DemoMwoMultiRecipe      2001  DemoMwoLcd
+2002  SmartMwoDisplayAndCloud 2003  SmartMwoAirFry
+2004  MwoAirFryGrill2025
+3000  SmartSousVideDemo       3001  SmartSousVide
+3002  SmartSousVideSv2000
+```
+
+The topic carries the type — `caso/<DeviceTypeId>/<device-id>/r` — so a
+single-zone cooler lives on `caso/1003/...`.
+
+**The other wine coolers share this appliance's cipher**, the same
+`WineCoolerCipher` with the same key and IV, and the same 2000-series
+command set. Supporting them is mostly a matter of not hardcoding `1001`,
+plus tolerating a single-zone unit that has no zone 2 fields. Nobody has
+tested that, and this project has no such hardware.
+
+**Every other family has its own key, its own IV, and its own AES size** —
+128-bit for the microwave line, 256-bit for the BBQ cooler, medical cooler,
+air fryers and sous vide. They also have entirely different payload models.
+Those are separate projects, not a configuration option here.
+
+### The shared 1000-series protocol
+
+Every device type speaks the same envelope-level protocol
+(`CasoDataMessageType`), of which this integration uses only `1001`/`1002`:
+
+```
+1000 UndefinedNotSupported     1001 RequestDeviceStatus
+1002 DeviceStatusMessage       1003 RequestNetworkInformation
+1004 NetworkInformationMessage 1005 RequestIdentityInformation
+1006 IdentityInformationMessage 1007 FirmwareUpdate
+1008 FirmwareUpdateAcknowledge 1009 WifiConnectionInformation
+1010 WifiConnectionInformationAcknowledge
+1011 SendPairingCode           1012 PairingCodeOk
+1013 PairingCodeNotOk          1014 DeviceError
+1015 OnlineNotification        1016 OfflineNotification
+1017 RemoveOfflineFlag         1018 RequestSsidInformation
+1019 SsidInformation           1020 StartTestMode
+1021 StopTestMode              1022 FirmwareUpdateFailed
+1030 SetMqttServerCredentials  1031 SetMqttServerCredentialsSuccessful
+1032 SetMqttServerCredentialsFailed
+1033 RebootAll                 1034 RebootWifiModule
+1035 RebootHostPcb             1036 UnpairWifiCredentials
+1037 FirmwareUpdateCommandReceived
+```
+
+`OnlineNotification` (1015) and `OfflineNotification` (1016) are the most
+likely identities for the non-envelope traffic seen on the status topic at
+connect, though that has not been confirmed.
+
+### `SetMqttServerCredentials` (1030) — untested, and potentially a much better setup
+
+This is the most interesting entry in that table. If the appliance can be
+told directly which broker to use, the entire DNS-override and firewall
+approach in [`SETUP.md`](SETUP.md) becomes unnecessary — you would point it
+at your broker and be done.
+
+**Nobody has tried it, and the downside is not small.** Get it wrong and the
+appliance may be left pointing at a broker that does not exist, reachable
+by neither your network nor CASO's, with recovery possibly requiring a
+factory reset or re-pairing. `1036 UnpairWifiCredentials` and the three
+`Reboot*` commands suggest recovery paths exist, but that is inference.
+
+Anyone with an appliance they can afford to re-pair should try it. It would
+be a significantly better story than overriding DNS.
+
 ## What the vendor app's own models say
 
 The app is .NET MAUI, so its models decompile cleanly. They are the

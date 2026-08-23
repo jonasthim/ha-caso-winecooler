@@ -502,13 +502,38 @@ app-side against the REST API, not on the appliance itself. That strongly
 suggests an appliance can be provisioned onto a network without a vendor
 account, though nobody here has done it.
 
-**What is not established: the transport used during pairing.** While the
-appliance is its own access point there is no broker yet, and the model
-assemblies do not say how the app reaches it — that lives in the platform
-layer, which has not been examined. Nor is `broker.casoapp.com` hardcoded
-anywhere in the managed assemblies; the app appears to learn it from the
-REST API, and the appliance stores its own copy, which is what `1004`
-reports and `1030` sets.
+**What is not established: how the app talks to an appliance at all.**
+
+This was searched for properly and not found, which is worth recording so
+nobody repeats it. Across all 229 decompiled assemblies plus 21 MB of Java
+dex:
+
+- **No MQTT client is used by any CASO assembly.** `MQTTnet` is bundled but
+  nothing references it except itself. No Java MQTT library — no Paho, no
+  HiveMQ, nothing — appears in the dex.
+- **No CASO assembly references SignalR or WebSockets.** Those framework
+  assemblies ship, but only as part of the runtime.
+- **The cloud REST API carries no command relay.** `CasoControlApiClient`
+  exposes only account and device management: `GetUserDevice`,
+  `AddUserDevice`, device sharing, push tokens, scheduled jobs, firmware
+  information. Nothing that would carry a `1002` payload or a command.
+
+That last point independently corroborates the earlier finding that the
+vendor cloud API cannot be used to read temperature or control the
+appliance — from the other direction, by showing the endpoints simply do
+not exist.
+
+What was found is the message *construction*: the business-layer classes
+build these envelopes and hand back JSON strings. What transmits them is
+elsewhere. It may be in an assembly not identified by name, wired through
+dependency injection with the configuration held somewhere unexamined, or
+in a native component. This search used `strings` over assemblies and dex,
+so treat all of the above as "not found by that method" rather than proven
+absent.
+
+The practical consequence: the message shapes and the SSID pattern are
+solid, but anyone re-provisioning an appliance still has to work out how to
+deliver `1009` to it. That is the open piece.
 
 So the message shapes here are solid and the SSID pattern is solid, but
 anyone actually re-provisioning an appliance would still have to work out

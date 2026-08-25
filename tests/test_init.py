@@ -4,10 +4,17 @@ from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.caso.config_flow import CONF_POLL_INTERVAL
-from custom_components.caso.const import DEFAULT_POLL_INTERVAL
+from custom_components.caso.const import (
+    CONF_DEVICE_ID,
+    DEFAULT_POLL_INTERVAL,
+    DEVICE_TYPE_WINE_COOLER,
+    DOMAIN,
+)
 from tests.conftest import (
+    DEVICE_ID,
     appliance_answering,
     counted_subscriptions,
     make_entry,
@@ -127,3 +134,29 @@ async def test_options_change_reloads_with_the_new_interval(
     # Two setups, and the first subscription released by the reload's unload.
     assert counts["subscribe"] == 2
     assert counts["unsubscribe"] == 1
+
+
+async def test_an_entry_from_before_multi_model_support_still_loads(
+    hass: HomeAssistant, mqtt_mock
+):
+    """Existing installs have no device type stored, and must keep working.
+
+    Config entries created before models were selectable carry only a
+    device ID. They must default to the dual-zone wine cooler rather than
+    failing to set up — an upgrade that stranded existing users would be a
+    worse failure than never adding the option.
+    """
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=DEVICE_ID,
+        data={CONF_DEVICE_ID: DEVICE_ID},  # deliberately no CONF_DEVICE_TYPE
+    )
+    entry.add_to_hass(hass)
+
+    with appliance_answering(hass, mqtt_mock, state_message()):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.device_type == DEVICE_TYPE_WINE_COOLER
+    assert entry.runtime_data.status_topic == f"caso/1001/{DEVICE_ID}/s"

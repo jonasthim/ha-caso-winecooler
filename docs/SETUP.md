@@ -270,8 +270,11 @@ topic caso/1001/# both 0
 run it. Whether CASO's broker needs SNI, or particular certificate
 handling, is unknown here. Expect to iterate against your bridge logs.
 
-Note it also means your appliance's data reaches CASO again, which may be
-exactly what you were trying to avoid.
+**Note what this gives back.** Bridging sends your appliance's state to
+CASO's servers again, which for most people is the thing they installed
+this to stop. It is offered because keeping the phone app matters to some
+people, not because it is recommended — and if you have closed your CASO
+account, it does nothing for you at all.
 
 ## One rule, whatever you're doing
 

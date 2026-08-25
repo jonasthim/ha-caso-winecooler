@@ -7,7 +7,12 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
 from .config_flow import CONF_POLL_INTERVAL
-from .const import CONF_DEVICE_ID, DEFAULT_POLL_INTERVAL
+from .const import (
+    CONF_DEVICE_ID,
+    CONF_DEVICE_TYPE,
+    DEFAULT_POLL_INTERVAL,
+    DEVICE_TYPE_WINE_COOLER,
+)
 from .coordinator import CasoCoordinator
 
 PLATFORMS: list[Platform] = [
@@ -24,6 +29,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: CasoConfigEntry) -> bool
         hass,
         entry.data[CONF_DEVICE_ID],
         entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL),
+        entry.data.get(CONF_DEVICE_TYPE, DEVICE_TYPE_WINE_COOLER),
     )
     await coordinator.async_start()
     try:

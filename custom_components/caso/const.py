@@ -3,6 +3,28 @@
 DOMAIN = "caso"
 
 DEVICE_TYPE_WINE_COOLER = 1001
+
+# Every wine cooler DeviceTypeId in CASO's range, from the vendor app's
+# CasoDeviceType enum. They share this appliance's cipher, key, IV and
+# command set, so the protocol layer is the same for all of them — only the
+# topic and envelope differ, and single-zone models send no zone 2 fields.
+#
+# Only 1001 has been tested. The others are selectable rather than
+# supported: nothing here is known to be wrong for them, and nothing is
+# known to be right either.
+WINE_COOLER_DEVICE_TYPES = {
+    1001: "Dual zone",
+    1002: "Two independent zones",
+    1003: "Single zone",
+    1011: "Ambient, dual zone",
+    1012: "Ambient, two independent zones",
+    1013: "Ambient, single zone",
+    1021: "Standalone, dual zone",
+    1022: "Standalone, two independent zones",
+    1023: "Standalone, single zone",
+}
+
+CONF_DEVICE_TYPE = "device_type"
 ENVELOPE_VERSION = "1.2"
 MODULE_TYPE_ID = 0
 

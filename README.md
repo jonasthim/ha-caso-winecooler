@@ -36,7 +36,11 @@ better to know now than after an hour of setup.
 
 ## What you get
 
-One device with four entities:
+Setup asks for a model. Only the dual-zone one has been tested — the others
+are selectable because they share the same protocol, not because anyone has
+confirmed them. See [What is and isn't tested](#what-is-and-isnt-tested).
+
+A dual-zone appliance gets four entities:
 
 | Entity | What it does |
 | --- | --- |
@@ -107,6 +111,13 @@ appliance cools is worse than no sensor.
 
 Both may work on other CASO models; the command set appears to be shared
 across the whole product line.
+
+**Other models are untested.** CASO's range has nine wine cooler variants,
+including single-zone and "ambient" models. They share this appliance's
+encryption, key and command set, so the integration lets you select one —
+but nobody has run it against anything except the dual-zone unit above. A
+single-zone model should produce two entities rather than four. If you try
+one, reporting what happens is genuinely useful.
 
 **Everything else is confirmed**, including Fahrenheit: the vendor app's own
 model matches `"C"` and `"F"` case-insensitively, which is what this

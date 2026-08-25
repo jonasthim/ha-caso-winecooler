@@ -171,3 +171,17 @@ def test_build_accepts_all_known_message_types():
         build(msg_type)
     for cmd_type in WineCoolerCommand:
         build(cmd_type)
+
+
+def test_build_defaults_to_the_wine_cooler_device_type():
+    assert json.loads(build(StatusMessage.REQUEST_STATE))["DeviceTypeId"] == 1001
+
+
+@pytest.mark.parametrize("device_type", [1002, 1003, 1013, 1023])
+def test_build_can_address_other_wine_cooler_models(device_type):
+    """The range shares this cipher and command set; only the id differs."""
+    envelope = json.loads(
+        build(StatusMessage.REQUEST_STATE, device_type=device_type)
+    )
+    assert envelope["DeviceTypeId"] == device_type
+    assert envelope["MessageTypeId"] == 1001

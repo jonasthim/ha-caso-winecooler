@@ -98,13 +98,13 @@ class WineCoolerState:
     """One decoded snapshot of the appliance."""
 
     temperature_1: float
-    temperature_2: float
+    temperature_2: float | None
     target_temperature_1: float
-    target_temperature_2: float
+    target_temperature_2: float | None
     power_1: bool
-    power_2: bool
+    power_2: bool | None
     light_1: bool
-    light_2: bool
+    light_2: bool | None
     compressor_running: bool
     fan_running: bool
     is_celsius: bool
@@ -116,21 +116,43 @@ class WineCoolerState:
         """Build a state from a decrypted 1002 payload, raising on anything odd."""
         if not isinstance(payload, dict):
             raise CasoStateError("state payload is not an object")
+
+        # Single-zone models exist in the range (DeviceTypeId 1003, 1013,
+        # 1023) and would send no zone 2 fields at all. That is a different
+        # thing from a dual-zone appliance dropping some of them, which is a
+        # fault. So: all four present, or none. A partial set raises.
+        zone_2_keys = ("Temperature2", "TargetTemperature2", "Power2", "Light2")
+        present = [k for k in zone_2_keys if k in payload]
+        if present and len(present) != len(zone_2_keys):
+            missing = sorted(set(zone_2_keys) - set(present))
+            raise CasoStateError(
+                "state payload has some zone 2 fields but not all; missing "
+                f"{', '.join(missing)}"
+            )
+        has_zone_2 = bool(present)
+
         return cls(
             temperature_1=_number(payload, "Temperature1"),
-            temperature_2=_number(payload, "Temperature2"),
+            temperature_2=_number(payload, "Temperature2") if has_zone_2 else None,
             target_temperature_1=_number(payload, "TargetTemperature1"),
-            target_temperature_2=_number(payload, "TargetTemperature2"),
+            target_temperature_2=(
+                _number(payload, "TargetTemperature2") if has_zone_2 else None
+            ),
             power_1=_flag(payload, "Power1"),
-            power_2=_flag(payload, "Power2"),
+            power_2=_flag(payload, "Power2") if has_zone_2 else None,
             light_1=_flag(payload, "Light1"),
-            light_2=_flag(payload, "Light2"),
+            light_2=_flag(payload, "Light2") if has_zone_2 else None,
             compressor_running=_flag(payload, "CompressorRunning"),
             fan_running=_flag(payload, "FanRunning"),
             is_celsius=_is_celsius(payload, "TemperatureUnit"),
             firmware=_string(payload, "FirmwareVersion"),
             mac=_string(payload, "MacAddress"),
         )
+
+    @property
+    def zones(self) -> tuple[int, ...]:
+        """The zones this appliance actually has."""
+        return ZONES if self.temperature_2 is not None else (ZONE_1,)
 
     def temperature(self, zone: int) -> float:
         _check_zone(zone)

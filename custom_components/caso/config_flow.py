@@ -18,7 +18,9 @@ from homeassistant.core import HomeAssistant, callback
 from .const import (
     CONF_DEVICE_ID,
     DEFAULT_POLL_INTERVAL,
+    CONF_DEVICE_TYPE,
     DEVICE_TYPE_WINE_COOLER,
+    WINE_COOLER_DEVICE_TYPES,
     DOMAIN,
     MIN_POLL_INTERVAL,
 )
@@ -31,9 +33,13 @@ CONF_POLL_INTERVAL = "poll_interval"
 PROBE_TIMEOUT = 10.0
 
 
-async def async_probe_device(hass: HomeAssistant, device_id: str) -> bool:
+async def async_probe_device(
+    hass: HomeAssistant,
+    device_id: str,
+    device_type: int = DEVICE_TYPE_WINE_COOLER,
+) -> bool:
     """Send one state request and report whether the appliance answers."""
-    base = f"caso/{DEVICE_TYPE_WINE_COOLER}/{device_id}"
+    base = f"caso/{device_type}/{device_id}"
     answered = asyncio.Event()
 
     @callback
@@ -48,7 +54,9 @@ async def async_probe_device(hass: HomeAssistant, device_id: str) -> bool:
     await mqtt.async_wait_for_mqtt_client(hass)
     unsubscribe = await mqtt.async_subscribe(hass, f"{base}/s", _on_message)
     try:
-        await mqtt.async_publish(hass, f"{base}/r", build(StatusMessage.REQUEST_STATE))
+        await mqtt.async_publish(
+            hass, f"{base}/r", build(StatusMessage.REQUEST_STATE, device_type=device_type)
+        )
         async with asyncio.timeout(PROBE_TIMEOUT):
             await answered.wait()
     except TimeoutError:
@@ -68,11 +76,16 @@ class CasoConfigFlow(ConfigFlow, domain=DOMAIN):
 
         if user_input is not None:
             device_id = user_input[CONF_DEVICE_ID].strip()
+            device_type = int(
+                user_input.get(CONF_DEVICE_TYPE, DEVICE_TYPE_WINE_COOLER)
+            )
             await self.async_set_unique_id(device_id)
             self._abort_if_unique_id_configured()
 
             try:
-                reachable = await async_probe_device(self.hass, device_id)
+                reachable = await async_probe_device(
+                    self.hass, device_id, device_type
+                )
             except Exception:  # noqa: BLE001 - surfaced to the user, not swallowed
                 _LOGGER.exception(
                     "Unexpected error probing CASO device %s", device_id
@@ -81,13 +94,24 @@ class CasoConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 if reachable:
                     return self.async_create_entry(
-                        title="CASO Wine Cooler", data={CONF_DEVICE_ID: device_id}
+                        title="CASO Wine Cooler",
+                        data={
+                            CONF_DEVICE_ID: device_id,
+                            CONF_DEVICE_TYPE: device_type,
+                        },
                     )
                 errors["base"] = "cannot_connect"
 
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema({vol.Required(CONF_DEVICE_ID): str}),
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_DEVICE_ID): str,
+                    vol.Required(
+                        CONF_DEVICE_TYPE, default=DEVICE_TYPE_WINE_COOLER
+                    ): vol.In(WINE_COOLER_DEVICE_TYPES),
+                }
+            ),
             errors=errors,
         )
 

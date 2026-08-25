@@ -3,9 +3,10 @@
     "step": {
       "user": {
         "title": "CASO Wine Cooler",
-        "description": "Enter the appliance's device ID. It must already be connected to the MQTT broker that Home Assistant uses.",
+        "description": "Enter the appliance's device ID. It must already be connected to the MQTT broker that Home Assistant uses. Only the dual-zone model has been tested; the others are selectable but unverified.",
         "data": {
-          "device_id": "Device ID"
+          "device_id": "Device ID",
+          "device_type": "Model"
         }
       }
     },

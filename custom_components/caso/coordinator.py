@@ -43,7 +43,13 @@ _LOGGER = logging.getLogger(__name__)
 class CasoCoordinator(DataUpdateCoordinator[WineCoolerState]):
     """Owns the MQTT conversation with one appliance."""
 
-    def __init__(self, hass: HomeAssistant, device_id: str, poll_interval: int) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        device_id: str,
+        poll_interval: int,
+        device_type: int = DEVICE_TYPE_WINE_COOLER,
+    ) -> None:
         super().__init__(
             hass,
             _LOGGER,
@@ -51,7 +57,8 @@ class CasoCoordinator(DataUpdateCoordinator[WineCoolerState]):
             update_interval=timedelta(seconds=poll_interval),
         )
         self.device_id = device_id
-        base = f"caso/{DEVICE_TYPE_WINE_COOLER}/{device_id}"
+        self.device_type = device_type
+        base = f"caso/{device_type}/{device_id}"
         self.status_topic = f"{base}/s"
         self.request_topic = f"{base}/r"
         self._unsubscribe: Callable[[], None] | None = None
@@ -198,7 +205,7 @@ class CasoCoordinator(DataUpdateCoordinator[WineCoolerState]):
 
     async def async_request_state(self) -> None:
         """Publish a single state request."""
-        await self._async_publish(build(StatusMessage.REQUEST_STATE))
+        await self._async_publish(build(StatusMessage.REQUEST_STATE, device_type=self.device_type))
 
     async def async_send_command(
         self, command: WineCoolerCommand, payload: dict | None = None
@@ -207,7 +214,7 @@ class CasoCoordinator(DataUpdateCoordinator[WineCoolerState]):
 
         This pacing is a correctness requirement, not a nicety.
         """
-        await self._async_publish(build(command, payload))
+        await self._async_publish(build(command, payload, device_type=self.device_type))
         # Deliberately outside the publish lock: the confirmation itself
         # publishes a state request, which takes the same lock.
         self._schedule_confirmation()

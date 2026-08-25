@@ -209,3 +209,35 @@ def test_fahrenheit_is_now_a_confirmed_mapping():
     payload = dict(SAMPLE)
     payload["TemperatureUnit"] = "F"
     assert WineCoolerState.from_payload(payload).is_celsius is False
+
+
+def test_single_zone_appliance_reports_one_zone():
+    """Single-zone models (1003/1013/1023) send no zone 2 fields at all."""
+    payload = {k: v for k, v in SAMPLE.items() if not k.endswith("2")}
+    state = WineCoolerState.from_payload(payload)
+    assert state.zones == (ZONE_1,)
+    assert state.temperature_2 is None
+    assert state.target_temperature_2 is None
+    assert state.power_2 is None
+    assert state.light_2 is None
+    assert state.temperature_1 == SAMPLE["Temperature1"]
+
+
+def test_dual_zone_appliance_reports_two_zones():
+    assert WineCoolerState.from_payload(SAMPLE).zones == (ZONE_1, ZONE_2)
+
+
+@pytest.mark.parametrize(
+    "dropped", ["Temperature2", "TargetTemperature2", "Power2", "Light2"]
+)
+def test_a_partial_zone_2_raises_rather_than_degrading(dropped):
+    """Missing SOME zone 2 fields is a fault, not a single-zone appliance.
+
+    A dual-zone unit that stopped reporting one field must not be silently
+    treated as single-zone — that would quietly drop an entity the user
+    has.
+    """
+    payload = dict(SAMPLE)
+    del payload[dropped]
+    with pytest.raises(CasoStateError, match="zone 2"):
+        WineCoolerState.from_payload(payload)

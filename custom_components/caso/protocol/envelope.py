@@ -41,7 +41,11 @@ class ParsedMessage:
     payload: dict | None
 
 
-def build(message_type: int, payload: dict | None = None) -> str:
+def build(
+    message_type: int,
+    payload: dict | None = None,
+    device_type: int = DEVICE_TYPE_WINE_COOLER,
+) -> str:
     """Frame a message for publication to the device's request topic."""
     if int(message_type) not in _KNOWN_MESSAGE_TYPES:
         raise CasoProtocolError(
@@ -65,7 +69,7 @@ def build(message_type: int, payload: dict | None = None) -> str:
 
     return json.dumps(
         {
-            "DeviceTypeId": DEVICE_TYPE_WINE_COOLER,
+            "DeviceTypeId": device_type,
             "MessageTypeId": int(message_type),
             "Version": ENVELOPE_VERSION,
             "Payload": encoded,

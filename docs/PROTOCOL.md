@@ -393,9 +393,19 @@ single-zone cooler lives on `caso/1003/...`.
 
 **The other wine coolers share this appliance's cipher**, the same
 `WineCoolerCipher` with the same key and IV, and the same 2000-series
-command set. Supporting them is mostly a matter of not hardcoding `1001`,
-plus tolerating a single-zone unit that has no zone 2 fields. Nobody has
-tested that, and this project has no such hardware.
+command set. The integration can now address any of them — the device type
+is chosen at setup and carried in both the topic and the envelope, and a
+single-zone appliance that sends no zone 2 fields produces one zone rather
+than failing.
+
+That is not the same as support. None of it has been run against anything
+but a 1001, and the appliance has already shown five times that a shape in
+the vendor model does not imply behaviour in the firmware.
+
+One deliberate strictness: zone 2 is all-or-nothing. An appliance that
+sends no zone 2 fields is single-zone; one that sends some but not all
+raises, because a dual-zone unit dropping a field is a fault and must not
+be silently downgraded to one zone.
 
 **Every other family has its own key, its own IV, and its own AES size** —
 128-bit for the microwave line, 256-bit for the BBQ cooler, medical cooler,

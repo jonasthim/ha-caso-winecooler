@@ -17,7 +17,11 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up one light entity per zone."""
-    async_add_entities(CasoZoneLight(entry.runtime_data, zone) for zone in ZONES)
+    # Single-zone models (DeviceTypeId 1003/1013/1023) report no zone 2,
+    # so create only the zones the appliance actually has.
+    coordinator = entry.runtime_data
+    zones = coordinator.data.zones if coordinator.data else ZONES
+    async_add_entities(CasoZoneLight(coordinator, zone) for zone in zones)
 
 
 class CasoZoneLight(CasoEntity, LightEntity):

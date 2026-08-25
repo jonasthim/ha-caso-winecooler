@@ -294,3 +294,24 @@ async def test_foreign_message_logs_its_raw_payload(
     assert TOPIC_S in caplog.text, "topic must be logged"
     assert not [r for r in caplog.records if r.levelname in ("WARNING", "ERROR")]
     await coordinator.async_stop()
+
+
+async def test_topics_follow_the_configured_device_type(hass: HomeAssistant, mqtt_mock):
+    """A single-zone model lives on caso/1003/..., not caso/1001/..."""
+    coordinator = CasoCoordinator(hass, DEVICE_ID, 60, device_type=1003)
+    assert coordinator.status_topic == f"caso/1003/{DEVICE_ID}/s"
+    assert coordinator.request_topic == f"caso/1003/{DEVICE_ID}/r"
+
+    await coordinator.async_start()
+    await coordinator.async_request_state()
+    await hass.async_block_till_done()
+
+    published = [c.args[0] for c in mqtt_mock.async_publish.call_args_list]
+    assert f"caso/1003/{DEVICE_ID}/r" in published
+    envelopes = [
+        json.loads(c.args[1])
+        for c in mqtt_mock.async_publish.call_args_list
+        if c.args[0].endswith("/r")
+    ]
+    assert all(e["DeviceTypeId"] == 1003 for e in envelopes)
+    await coordinator.async_stop()

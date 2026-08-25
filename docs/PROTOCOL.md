@@ -67,10 +67,16 @@ The failure mode is worth knowing, because it is silent. Get the CN wrong
 and the appliance simply never appears — no error, no log line, nothing to
 distinguish it from a network problem.
 
-There is no username/password or client-certificate authentication observed
-on the appliance side; the broker is effectively unauthenticated from the
-appliance's perspective, which is one more reason not to expose it directly
-to the internet.
+The appliance presents the MQTT username **`WineCooler`** and **no
+password**, and no client certificate. A broker configured with a
+`password_file` will therefore reject it — the username alone cannot
+satisfy a password check. In practice the broker must accept connections
+without authentication, which is one more reason not to expose it directly
+to the internet, and why access control has to be done with an ACL rather
+than with credentials.
+
+(An earlier version of this document said the appliance sends no username
+at all. It sends one; it just cannot prove it.)
 
 ## Topics
 

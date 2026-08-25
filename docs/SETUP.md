@@ -36,8 +36,9 @@ one-way door.
 It needs three things:
 
 - **TLS on port 8883**
-- **anonymous connections allowed** (the appliance sends no username or
-  password)
+- **connections accepted without a password** — the appliance presents the
+  username `WineCooler` and no password, so a broker that requires one will
+  reject it
 - **a certificate** whose CN is `broker.casoapp.com`
 
 All three are tested requirements, not guesses:
@@ -63,8 +64,9 @@ openssl req -x509 -newkey rsa:2048 -nodes \
 It is the obvious candidate, so it is worth saying clearly: it has been
 tried, and it does not work.
 
-The appliance connects with **no username and no password**, so the broker
-has to accept anonymous connections. The official Mosquitto add-on
+The appliance connects with the username **`WineCooler`** and **no
+password**, so the broker must not require authentication — a
+`password_file` rejects it outright. The official Mosquitto add-on
 (v7.1.0) exposes exactly these options:
 
 ```
@@ -110,12 +112,23 @@ keyfile  /mosquitto/config/broker.key
 `caso.acl` — put your own device ID in place of the placeholder:
 
 ```
+# Applies to every client, including the appliance.
 topic readwrite caso/1001/aabbccddeeff/#
-topic readwrite homeassistant/#
-topic read $SYS/#
+
+# Home Assistant authenticates, so grant its access separately.
+user homeassistant
+topic readwrite #
 ```
 
-The appliance only ever uses two topics, so there's no reason to grant it
+**Do not put `topic readwrite homeassistant/#` in the unauthenticated
+section.** A global `acl_file` has no per-listener scope, so any line before
+the first `user` block applies to *anonymous clients too* — meaning anything
+that can reach the broker could publish to Home Assistant's own control
+topics. An earlier version of this document made exactly that mistake. Home
+Assistant's access belongs under its `user` block, where the appliance
+cannot reach it.
+
+The appliance only ever uses two topics, so there is no reason to grant it
 more. Verified: an anonymous client subscribed to everything received only
 its own device's messages.
 

@@ -167,6 +167,19 @@ The integration still ships no eco entity, which remains the right default
 for an unverified control — but the reason is now "never correctly tested",
 not "known not to work".
 
+### Access control implications
+
+Because the appliance presents a username but cannot prove it, a broker
+serving it must accept unauthenticated connections — so **the ACL is the
+entire access control**, and it has to use rules that apply to
+username-bearing clients.
+
+In Mosquitto that means `pattern` (which applies to every client) or a
+`user <name>` section. A bare `topic` rule applies **only to anonymous
+clients** and will silently deny both the appliance and Home Assistant,
+which still connect and exchange keepalives while transferring nothing.
+`docs/SETUP.md` carries the working configuration.
+
 ### Observed connection behaviour
 
 Confirmed against a live appliance on firmware 3.1.5:

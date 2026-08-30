@@ -112,25 +112,42 @@ keyfile  /mosquitto/config/broker.key
 `caso.acl` — put your own device ID in place of the placeholder:
 
 ```
-# Applies to every client, including the appliance.
-topic readwrite caso/1001/aabbccddeeff/#
-
-# Home Assistant authenticates, so grant its access separately.
-user homeassistant
-topic readwrite #
+pattern readwrite caso/1001/aabbccddeeff/#
 ```
 
-**Do not put `topic readwrite homeassistant/#` in the unauthenticated
-section.** A global `acl_file` has no per-listener scope, so any line before
-the first `user` block applies to *anonymous clients too* — meaning anything
-that can reach the broker could publish to Home Assistant's own control
-topics. An earlier version of this document made exactly that mistake. Home
-Assistant's access belongs under its `user` block, where the appliance
-cannot reach it.
+> **It must be `pattern`, not `topic`.** This is the single easiest way to
+> take the integration down, and it fails silently.
+>
+> In Mosquitto, a bare `topic` rule applies **only to clients that connect
+> anonymously**. Both real clients here present a username — the appliance
+> connects as `WineCooler`, Home Assistant as `homeassistant` — so a `topic`
+> rule never applies to either, and every SUBSCRIBE and PUBLISH is denied.
+>
+> With `allow_anonymous true` and no `password_file`, they still *connect*
+> and exchange keepalives happily. So the appliance sits there online,
+> holding a TLS session, never subscribing, never publishing. Nothing is
+> logged to the client. See
+> [Troubleshooting](#the-appliance-connects-but-nothing-happens).
+>
+> `pattern` applies to every client, authenticated or not, which is what
+> this needs. An earlier version of this document got it wrong and cost
+> someone eighteen hours.
 
-The appliance only ever uses two topics, so there is no reason to grant it
-more. Verified: an anonymous client subscribed to everything received only
-its own device's messages.
+Scoping it to the one device is deliberate: `homeassistant/#` and `$SYS/#`
+stay denied, so a compromised host on the same network cannot actuate Home
+Assistant even though the broker accepts unauthenticated connections.
+
+If Home Assistant needs its own topics on this broker — MQTT discovery or
+birth/will messages for *other* devices — grant them in a `user` section,
+which does apply to username-authenticated clients:
+
+```
+user homeassistant
+topic readwrite homeassistant/#
+```
+
+Add that only if you need it. The CASO integration itself does not: it uses
+the `caso/...` topics granted above.
 
 Make the password file with Mosquitto's own tool:
 
@@ -235,15 +252,33 @@ the step people skip.
 ### The appliance connects but nothing happens
 
 Your broker shows it connected, but no state ever arrives and commands do
-nothing. Watch the traffic and you'll see it sending only keepalives,
-never subscribing.
+nothing. Watch the traffic and you will see only keepalives — `PINGREQ` and
+`PINGRESP` — with no SUBSCRIBE and no PUBLISH. Home Assistant reports the
+entities as `unavailable` and the log says `did not answer within 10s`.
 
-**This is what `per_listener_settings true` does to it.** With that plus an
-`acl_file`, the appliance connects and then sits there silently. Nothing is
-logged, by the appliance or the broker.
+**Two different broker mistakes produce exactly this symptom.** Both fail
+silently, with nothing logged to the client, so check for both.
 
-Remove `per_listener_settings` and use a single global `acl_file` as shown
-in Step 1. That configuration is confirmed working.
+**1. A bare `topic` rule in the ACL.** In Mosquitto, `topic` applies only to
+anonymous clients, and both the appliance (`WineCooler`) and Home Assistant
+(`homeassistant`) connect with a username — so the rule matches neither and
+everything is denied. With `allow_anonymous true` and no `password_file`
+they still connect and keepalive, which is why it looks healthy.
+
+Change `topic` to `pattern`, which applies to all clients. Confirm it with
+`mosquitto_sub -t 'caso/#' -v`: within a minute the appliance should
+subscribe to its `/r` topic and publish state to `/s`.
+
+Your broker log is the giveaway — look for `Denied PUBLISH from …` or
+`Denied SUBSCRIBE from …` lines naming a client you expected to work.
+
+**2. `per_listener_settings true`.** With that plus an `acl_file`, the
+appliance CONNECTs and then behaves identically — PINGREQ forever, no
+subscribe, nothing logged. Remove `per_listener_settings` and use a single
+global `acl_file` as shown in Step 1.
+
+Both were hit in practice on the same appliance, weeks apart, and produced
+indistinguishable symptoms.
 
 ### It stopped reconnecting after I changed the broker config
 

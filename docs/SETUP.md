@@ -133,6 +133,32 @@ pattern readwrite caso/1001/aabbccddeeff/#
 > this needs. An earlier version of this document got it wrong and cost
 > someone eighteen hours.
 
+**Why the device id is written out literally**, rather than using
+Mosquitto's `%c` substitution: `%c` expands to *the connecting client's own
+client id*. The appliance's client id happens to equal the device id
+exactly — confirmed from a broker log, `New client connected … as
+1001-aabbccddeeff` — so `pattern readwrite caso/1001/%c/#` does grant the
+appliance its topics.
+
+But Home Assistant needs those same topics, and its client id is something
+else entirely, so `%c` would deny it — producing exactly the silent failure
+described above, from the other direction.
+
+If you run several appliances and want each confined to its own topics,
+`%c` is the right tool, but it has to be paired with a rule for Home
+Assistant:
+
+```
+pattern readwrite caso/+/%c/#     # each appliance, its own topics only
+user homeassistant
+topic readwrite caso/#            # Home Assistant, all of them
+```
+
+That is tighter than the single-device form — one appliance cannot reach
+another's topics. It also depends on the appliance keeping a stable client
+id, which it has done across every observed reconnect, including broker
+restarts.
+
 Scoping it to the one device is deliberate: `homeassistant/#` and `$SYS/#`
 stay denied, so a compromised host on the same network cannot actuate Home
 Assistant even though the broker accepts unauthenticated connections.

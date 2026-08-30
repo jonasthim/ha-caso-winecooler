@@ -167,6 +167,18 @@ The integration still ships no eco entity, which remains the right default
 for an unverified control — but the reason is now "never correctly tested",
 not "known not to work".
 
+### The MQTT client id equals the device id
+
+Confirmed from a broker log: the appliance issues its CONNECT with client
+id `1001-aabbccddeeff` and username `WineCooler`, and publishes to
+`caso/1001/1001-aabbccddeeff/s`. The client id and the topic's third
+segment are the same string — `<DeviceTypeId>-<MAC>`, so it already carries
+the type prefix that also appears as the second topic segment.
+
+Useful for broker ACLs, where `%c` substitution can therefore scope an
+appliance to its own topics. Note it is only the *appliance* that has this
+property; any other client on the same topics has an unrelated client id.
+
 ### Access control implications
 
 Because the appliance presents a username but cannot prove it, a broker

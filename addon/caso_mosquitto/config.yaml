@@ -1,0 +1,26 @@
+name: CASO Mosquitto
+version: "0.1.0"
+slug: caso_mosquitto
+description: >-
+  A Mosquitto broker the CASO wine cooler will accept: TLS on 8883 with a
+  broker.casoapp.com certificate, and passwordless clients confined by ACL.
+url: https://github.com/jonasthim/ha-caso-winecooler/blob/master/docs/SETUP.md
+arch:
+  - aarch64
+  - amd64
+  - armv7
+init: false
+startup: services
+boot: auto
+ports:
+  8883/tcp: 8883
+  1883/tcp: null
+ports_description:
+  8883/tcp: The appliance (TLS). The official Mosquitto add-on must not also use 8883.
+  1883/tcp: Plain MQTT for tools on your LAN. Home Assistant reaches it internally without this.
+options:
+  bridge_username: ""
+  bridge_password: ""
+schema:
+  bridge_username: str?
+  bridge_password: password?

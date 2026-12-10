@@ -168,7 +168,6 @@ anonymous access properly. **This is tested and working on real hardware**
 ```conf
 listener 1883
 allow_anonymous true
-password_file /mosquitto/config/pwfile
 
 listener 8883
 allow_anonymous true
@@ -176,6 +175,15 @@ acl_file /mosquitto/config/caso.acl
 certfile /mosquitto/config/broker.crt
 keyfile  /mosquitto/config/broker.key
 ```
+
+**There is no `password_file`, and there can't be one.** The appliance
+sends the username `WineCooler` and no password. Mosquitto refuses any
+client like that as soon as a `password_file` exists, whatever
+`allow_anonymous` says (rc 5, "not authorised", reproduced on 2.0.11 and
+2.0.23). So the ACL below is the whole access control. Home Assistant
+connects as `homeassistant`; it may send a password, but nothing checks it.
+An earlier version of this recipe included a `password_file`, which locks
+the appliance out.
 
 `caso.acl` — put your own device ID in place of the placeholder:
 
@@ -237,27 +245,25 @@ Assistant even though the broker accepts unauthenticated connections.
 
 If Home Assistant needs its own topics on this broker — MQTT discovery or
 birth/will messages for *other* devices — grant them in a `user` section,
-which does apply to username-authenticated clients:
+which applies to clients presenting that username:
 
 ```
 user homeassistant
 topic readwrite homeassistant/#
 ```
 
-Add that only if you need it. The CASO integration itself does not: it uses
-the `caso/...` topics granted above.
+Add that only if you need it, and know what it costs: with no password
+file, that username is a claim rather than a login, so **any client can
+present it** and gets `homeassistant/#`, which undoes the protection above.
+The CASO integration itself does not need it: it uses the `caso/...`
+topics granted above. The same goes for the `user homeassistant` grant in
+the multi-appliance form.
 
-Make the password file with Mosquitto's own tool:
-
-```bash
-mosquitto_passwd -b -c /mosquitto/config/pwfile homeassistant YOUR_PASSWORD
-```
-
-Then fix the permissions, or Mosquitto 2.1+ will refuse to load them:
+Fix the ACL file's permissions, or Mosquitto 2.1+ will refuse to load it:
 
 ```bash
-chown mosquitto /mosquitto/config/pwfile /mosquitto/config/caso.acl
-chmod 0700 /mosquitto/config/pwfile /mosquitto/config/caso.acl
+chown mosquitto /mosquitto/config/caso.acl
+chmod 0700 /mosquitto/config/caso.acl
 ```
 
 > **Do not add `per_listener_settings true`.** It looks like the right way

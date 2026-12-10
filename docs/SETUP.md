@@ -91,6 +91,74 @@ next section for why that matters.
 **So you need a separate broker.** This is not a preference; the add-on
 cannot serve this appliance.
 
+### On Home Assistant OS alone (Home Assistant Green, Yellow, …)
+
+On Home Assistant OS you cannot `docker run` your own container, so the
+standalone Mosquitto below is out of reach without a second machine. A
+**local add-on** gets you the same broker. This repo ships one in
+[`addon/caso_mosquitto/`](../addon/caso_mosquitto/).
+
+> **Status:** the add-on has been tested in containers against a simulated
+> appliance, in both modes below. It has **not** been run on a real
+> Home Assistant OS install or with a real appliance yet. If you try it,
+> please report back on the issue tracker either way.
+
+It builds the broker the appliance needs. You don't have to write any config:
+
+- TLS on 8883 with a self-signed `broker.casoapp.com` certificate, generated
+  on first start and kept across restarts. You don't need `openssl`, and the
+  certificate never changes under the appliance.
+- An ACL that gives each appliance only its own topics, gives Home Assistant
+  `caso/#`, and denies `homeassistant/#` and `$SYS/#` to everything.
+
+**Install it**
+
+1. Copy the `addon/caso_mosquitto` folder into Home Assistant's `/addons`
+   folder: the `addons` share of the Samba add-on, or `/addons` from the
+   SSH add-on. You should end up with `/addons/caso_mosquitto/config.yaml`.
+2. **Settings → Add-ons → Add-on Store → ⋮ → Check for updates.** *CASO
+   Mosquitto* appears under **Local add-ons**. Install it, but don't start
+   it yet.
+3. **If the official Mosquitto add-on is installed**, free port 8883: open
+   it, go to **Configuration → Network**, clear the 8883 field, save and
+   restart it. Two add-ons cannot both have the host's 8883.
+
+**Then pick how Home Assistant reaches it**
+
+- **Bridge mode: you already use the official add-on** for other things,
+  such as Zigbee2MQTT. Keep Home Assistant's MQTT integration as it is. Give
+  the official add-on a login for the bridge (its `logins` option, for
+  example `caso-bridge` with a password), and enter the same login as
+  `bridge_username` and `bridge_password` in *CASO Mosquitto*. Only
+  `caso/#` crosses the bridge, in both directions. This is the more
+  secure mode; see below.
+- **Direct mode: you have no other MQTT broker.** Leave the bridge options
+  empty. Point the MQTT integration at this add-on: broker `local-caso-mosquitto`
+  (check the add-on's **Info** page for its exact hostname), port `1883`,
+  username `homeassistant`, **no password**.
+
+Start the add-on and check its log for `mosquitto version … running`. For
+Step 2 below, the broker's IP is your Home Assistant machine's IP.
+
+**Why there is no password, even for Home Assistant:** the appliance sends
+a username and no password, and Mosquitto refuses any client like that as
+soon as a `password_file` exists, whatever `allow_anonymous` says (tested
+on Mosquitto 2.0.11 and 2.0.23). So the add-on has no password file, and
+access is confined only by the ACL, which means the usernames on it are
+claims, not proof:
+
+- **Bridge mode is the tighter one.** The ACL then has no named grant at
+  all: Mosquitto does not check its own bridge against the ACL, so the bridge
+  needs none. A client can only reach the topics of the client id it
+  presents. Someone who knows your appliance's device id, which is its MAC
+  address, could still impersonate it.
+- **Direct mode** has to grant `caso/#` to the username `homeassistant`.
+  Any device that can reach port 8883 can claim that name and send commands
+  to your cooler, though it still can't reach `homeassistant/#` or `$SYS/#`.
+
+Either way, keep port 8883 reachable only from the appliance's VLAN, and
+prefer bridge mode if you have the choice.
+
 ### Or run a standalone Mosquitto
 
 More setup, but you control the whole config file, which lets you confine
@@ -112,8 +180,12 @@ keyfile  /mosquitto/config/broker.key
 `caso.acl` — put your own device ID in place of the placeholder:
 
 ```
-pattern readwrite caso/1001/aabbccddeeff/#
+pattern readwrite caso/1001/1001-aabbccddeeff/#
 ```
+
+The device id appears **whole**, `1001-` included, as the third topic
+segment: the appliance publishes to `caso/1001/1001-aabbccddeeff/s`
+(see `docs/PROTOCOL.md`). Leave out the `1001-` and the rule matches nothing.
 
 > **It must be `pattern`, not `topic`.** This is the single easiest way to
 > take the integration down, and it fails silently.

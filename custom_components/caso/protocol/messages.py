@@ -70,3 +70,27 @@ EMPTY_PAYLOAD_COMMANDS = frozenset(
         WineCoolerCommand.OPEN_DOOR,
     }
 )
+
+
+class SousVideCommand(IntEnum):
+    """2000-series control protocol for DeviceTypeId 3001.
+
+    The numbers overlap WineCoolerCommand with different meanings: 2000 sets
+    the temperature here and powers a zone on there.
+    """
+
+    SET_TEMPERATURE = 2000
+    SET_TIMER = 2001
+    RESET_TIMER = 2002
+    START_COOKING = 2003
+    STOP_COOKING = 2004
+    SET_UNIT_CELSIUS = 2007
+    SET_UNIT_FAHRENHEIT = 2008
+    SET_COOKING_PARAMETERS = 2011
+
+
+SOUS_VIDE_EMPTY_PAYLOAD_COMMANDS = frozenset(SousVideCommand) - {
+    SousVideCommand.SET_TEMPERATURE,
+    SousVideCommand.SET_TIMER,
+    SousVideCommand.SET_COOKING_PARAMETERS,
+}

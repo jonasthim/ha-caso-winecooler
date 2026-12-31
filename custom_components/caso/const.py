@@ -24,8 +24,17 @@ WINE_COOLER_DEVICE_TYPES = {
     1023: "Standalone, single zone",
 }
 
+DEVICE_TYPE_SOUS_VIDE = 3001
+SOUS_VIDE_DEVICE_TYPES = {
+    DEVICE_TYPE_SOUS_VIDE: "Sous vide (SV 1200 Smart)",
+}
+
+DEVICE_TYPES = WINE_COOLER_DEVICE_TYPES | SOUS_VIDE_DEVICE_TYPES
+
 CONF_DEVICE_TYPE = "device_type"
 ENVELOPE_VERSION = "1.2"
+# The vendor app frames sous vide messages with an older protocol version.
+SOUS_VIDE_ENVELOPE_VERSION = "1.0"
 MODULE_TYPE_ID = 0
 
 CONF_DEVICE_ID = "device_id"
@@ -47,6 +56,19 @@ MAX_STEPS_PER_CALL = 20
 # this matches the config flow's PROBE_TIMEOUT so setup and polling agree on
 # what "not answering" means.
 REPLY_TIMEOUT = 10.0
+
+# A cooking sous vide reports its state every three to five seconds without
+# being asked. Listen this long before sending it a request.
+PUSH_WAIT = 10.0
+
+# A sous vide can ignore a message that arrives within about 0.3 seconds of its
+# own state report. Leave this long after a report before sending.
+REPORT_QUIET_TIME = 0.8
+
+# How long a sous vide gets to report the effect of a command, and how often the
+# command is sent before giving up.
+CONFIRM_TIMEOUT = 7.0
+COMMAND_ATTEMPTS = 3
 
 # Attempts per poll cycle. Observed on real hardware: when the appliance
 # answers it answers in about a second, but it occasionally ignores a

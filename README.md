@@ -1,7 +1,8 @@
-# CASO Wine Cooler for Home Assistant
+# CASO appliances for Home Assistant
 
-Control a CASO dual-zone wine cooler from Home Assistant, entirely on your
-own network. No CASO cloud, no CASO account, no internet.
+Control a CASO dual-zone wine cooler or SV 1200 Smart sous vide from Home
+Assistant, entirely on your own network. No CASO cloud, no CASO account, no
+internet.
 
 The appliance is cloud-only out of the box and encrypts its own state.
 This integration decrypts it and speaks the appliance's protocol directly.
@@ -37,9 +38,11 @@ better to know now than after an hour of setup.
 
 ## What you get
 
-Setup asks for a model. Only the dual-zone one has been tested — the others
-are selectable because they share the same protocol, not because anyone has
-confirmed them. See [What is and isn't tested](#what-is-and-isnt-tested).
+Setup asks for a model. Of the wine coolers, only the dual-zone one has been
+tested — the others are selectable because they share the same protocol, not
+because anyone has confirmed them. See [What is and isn't tested](#what-is-and-isnt-tested).
+
+### Wine cooler
 
 A dual-zone appliance gets four entities:
 
@@ -57,6 +60,26 @@ back rather than assumed.
 There are no eco-mode, compressor or fan entities — see [What is and isn't
 tested](#what-is-and-isnt-tested).
 
+### Sous vide
+
+| Entity | What it does |
+| --- | --- |
+| `switch` — Cooking | Starts and stops the appliance |
+| `number` — Target temperature | 0 °C to 90 °C, in steps of 0.5 °C |
+| `number` — Timer | Cooking time in minutes, up to 99 h 59 min |
+| `sensor` — Water temperature | The measured temperature of the water |
+| `sensor` — Status | Idle, heating, cooking or finished |
+
+The target temperature and the timer can be changed while it cooks, and the
+cook continues. Changing them while it is off leaves it off.
+
+The appliance reports its own state every few seconds. Each command is
+checked against those reports and sent up to three times. If the appliance
+never confirms it, Home Assistant shows an error.
+
+The appliance does not report its water level, so there is no entity for it.
+Check the water yourself before you start a cook from Home Assistant.
+
 ## Installing
 
 Do [`docs/SETUP.md`](docs/SETUP.md) first. Then:
@@ -69,17 +92,22 @@ Do [`docs/SETUP.md`](docs/SETUP.md) first. Then:
    and restart. Or copy `custom_components/caso/` into your Home Assistant
    `custom_components/` folder and restart.
 3. Go to **Settings → Devices & Services → Add Integration**, choose
-   **CASO Wine Cooler**, and enter your appliance's device ID.
+   **CASO**, enter your appliance's device ID and select its model.
 
 The device ID looks like `1001-aabbccddeeff`, where the second half is the
-appliance's MAC address. `docs/SETUP.md` explains how to find it.
+appliance's MAC address. `docs/SETUP.md` explains how to find it. For the
+sous vide the first half is `3001`. Use `3001` wherever `docs/SETUP.md` has
+`1001`, including in the broker's ACL and bridge topics.
 
 If setup fails with *"The appliance did not answer"*, the redirect isn't
 working yet. Go back to `docs/SETUP.md` and verify with
 `scripts/capture_state.py`, which checks the whole chain without touching
-Home Assistant.
+Home Assistant. The scripts only support wine coolers. For a sous vide, check
+the broker's log for a client whose ID starts with `3001-`.
 
 ## What is and isn't tested
+
+### Wine coolers
 
 Built and verified against **one** appliance: a **CASO WineExclusive 66
 Smart** (Falstaff Edition) — 66 bottles, two zones, compressor-cooled,
@@ -127,6 +155,18 @@ integration now does.
 **Deliberately left alone.** The protocol has an "open door" command that
 has never been tested and is not exposed. On an appliance that may drive a
 latch, finding out the hard way isn't worth the curiosity.
+
+### Sous vide
+
+Tested on one **CASO SV 1200 Pro Smart** (item 1327), firmware
+`RTL_DN_SV_2.0.29`, connected through the add-on in bridge mode.
+
+**Confirmed on that appliance.** Starting, stopping, reading its state, and
+changing the temperature and the timer both during a cook and while it is
+off.
+
+**Untested.** Fahrenheit, and every other CASO sous vide. The SV 2000 has a
+different device type and cannot be selected.
 
 ## A word on safety
 

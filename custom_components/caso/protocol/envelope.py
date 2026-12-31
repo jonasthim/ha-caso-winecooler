@@ -10,9 +10,21 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-from ..const import DEVICE_TYPE_WINE_COOLER, ENVELOPE_VERSION, MODULE_TYPE_ID
+from ..const import (
+    DEVICE_TYPE_WINE_COOLER,
+    ENVELOPE_VERSION,
+    MODULE_TYPE_ID,
+    SOUS_VIDE_DEVICE_TYPES,
+    SOUS_VIDE_ENVELOPE_VERSION,
+)
 from .cipher import CasoDecryptError, decrypt, encrypt
-from .messages import EMPTY_PAYLOAD_COMMANDS, StatusMessage, WineCoolerCommand
+from .messages import (
+    EMPTY_PAYLOAD_COMMANDS,
+    SOUS_VIDE_EMPTY_PAYLOAD_COMMANDS,
+    SousVideCommand,
+    StatusMessage,
+    WineCoolerCommand,
+)
 
 
 class CasoProtocolError(Exception):
@@ -31,6 +43,7 @@ class CasoForeignMessage(CasoProtocolError):
 
 
 _KNOWN_MESSAGE_TYPES = frozenset(StatusMessage) | frozenset(WineCoolerCommand)
+_SOUS_VIDE_MESSAGE_TYPES = frozenset(StatusMessage) | frozenset(SousVideCommand)
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,12 +60,16 @@ def build(
     device_type: int = DEVICE_TYPE_WINE_COOLER,
 ) -> str:
     """Frame a message for publication to the device's request topic."""
-    if int(message_type) not in _KNOWN_MESSAGE_TYPES:
+    sous_vide = device_type in SOUS_VIDE_DEVICE_TYPES
+    known = _SOUS_VIDE_MESSAGE_TYPES if sous_vide else _KNOWN_MESSAGE_TYPES
+    empty = SOUS_VIDE_EMPTY_PAYLOAD_COMMANDS if sous_vide else EMPTY_PAYLOAD_COMMANDS
+
+    if int(message_type) not in known:
         raise CasoProtocolError(
             f"message type {message_type} is not a known CASO message type"
         )
 
-    if payload and int(message_type) in EMPTY_PAYLOAD_COMMANDS:
+    if payload and int(message_type) in empty:
         # The appliance is documented (and observed) to take these commands
         # with no payload at all. Attaching one is a caller bug, and sending
         # an unexpected payload shape is exactly the kind of thing that
@@ -65,20 +82,27 @@ def build(
     if payload is None:
         encoded = ""
     else:
-        encoded = encrypt(json.dumps(payload, separators=(",", ":")).encode())
+        encoded = encrypt(
+            json.dumps(payload, separators=(",", ":")).encode(), device_type
+        )
 
     return json.dumps(
         {
             "DeviceTypeId": device_type,
             "MessageTypeId": int(message_type),
-            "Version": ENVELOPE_VERSION,
+            "Version": SOUS_VIDE_ENVELOPE_VERSION if sous_vide else ENVELOPE_VERSION,
             "Payload": encoded,
             "ModuleTypeId": MODULE_TYPE_ID,
-        }
+        },
+        # With spaces after the colons, the sous vide drops off the broker on
+        # any command that carries a payload.
+        separators=(",", ":") if sous_vide else None,
     )
 
 
-def parse(raw: str | bytes) -> ParsedMessage:
+def parse(
+    raw: str | bytes, device_type: int = DEVICE_TYPE_WINE_COOLER
+) -> ParsedMessage:
     """Decode a message received on the device's status topic."""
     try:
         envelope = json.loads(raw)
@@ -98,7 +122,7 @@ def parse(raw: str | bytes) -> ParsedMessage:
         return ParsedMessage(message_type=message_type, payload=None)
 
     try:
-        payload = json.loads(decrypt(encoded))
+        payload = json.loads(decrypt(encoded, device_type))
     except CasoDecryptError as err:
         raise CasoProtocolError("payload could not be decrypted") from err
     except ValueError as err:

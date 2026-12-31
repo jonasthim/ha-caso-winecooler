@@ -1,0 +1,22 @@
+{
+  "entity": {
+    "switch": {
+      "cooking": {
+        "default": "mdi:pot-steam",
+        "state": {
+          "off": "mdi:pot-outline"
+        }
+      }
+    },
+    "sensor": {
+      "status": {
+        "default": "mdi:pot"
+      }
+    },
+    "number": {
+      "timer": {
+        "default": "mdi:timer-outline"
+      }
+    }
+  }
+}

@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "CASO Wine Cooler",
-        "description": "Enter the appliance's device ID. It must already be connected to the MQTT broker that Home Assistant uses. Only the dual-zone model has been tested; the others are selectable but unverified.",
+        "title": "CASO appliance",
+        "description": "Enter the appliance's device ID. It must already be connected to the MQTT broker that Home Assistant uses. Of the wine coolers, only the dual-zone model has been tested.",
         "data": {
           "device_id": "Device ID",
           "device_type": "Model"
@@ -45,6 +45,38 @@
       "zone_2_light": {
         "name": "Lower light"
       }
+    },
+    "number": {
+      "target_temperature": {
+        "name": "Target temperature"
+      },
+      "timer": {
+        "name": "Timer"
+      }
+    },
+    "sensor": {
+      "water_temperature": {
+        "name": "Water temperature"
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "idle": "Idle",
+          "heating": "Heating",
+          "cooking": "Cooking",
+          "finished": "Finished"
+        }
+      }
+    },
+    "switch": {
+      "cooking": {
+        "name": "Cooking"
+      }
+    }
+  },
+  "exceptions": {
+    "not_confirmed": {
+      "message": "The appliance did not confirm the command. Check it."
     }
   }
 }

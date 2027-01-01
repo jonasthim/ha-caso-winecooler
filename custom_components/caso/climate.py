@@ -17,10 +17,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from . import CasoConfigEntry
-from .const import (
-    DEFAULT_USE_ABSOLUTE_SETPOINT,
-    MAX_STEPS_PER_CALL,
-)
+from .const import DEFAULT_USE_ABSOLUTE_SETPOINT, MAX_STEPS_PER_CALL
 from .devices.winecooler import (
     MAX_TEMP,
     MIN_TEMP,

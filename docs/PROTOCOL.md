@@ -1,4 +1,4 @@
-# CASO wine cooler MQTT protocol
+# CASO wine cooler and sous vide MQTT protocol
 
 This document is the protocol reference for readers who are not using Home
 Assistant at all — anyone who wants to talk to a CASO wine cooler (or a
@@ -13,6 +13,10 @@ The material facts (cipher, envelope shape, topic layout, and the decoded
 state fields) are confirmed against one live dual-zone appliance running
 firmware `3.1.5`, PCB `V1`. See "What is verified" in the repository's
 [`README.md`](../README.md) for the exact scope of that confirmation.
+
+The sections below describe the wine cooler unless they say otherwise. The
+sous vide uses the same transport, topics and envelope, and its differences
+are in [Sous vide (3001)](#sous-vide-3001).
 
 ## The appliance this was built against
 
@@ -397,11 +401,12 @@ serialized command queue per device for exactly this reason (see
 
 ## Other CASO devices
 
-This integration handles `DeviceTypeId` 1001 only, but the app addresses a
-whole catalogue over the same transport and envelope:
+This integration handles the wine coolers (1001 to 1023) and the sous vide
+3001. The app addresses a whole catalogue over the same transport and
+envelope:
 
 ```
-1001  WineCooler                              <- this integration
+1001  WineCooler                              <- tested
 1002  WineCoolerTwoIndepentendZones           [sic]
 1003  WineCoolerSingleZone
 1011  WineCoolerAmbient
@@ -415,7 +420,7 @@ whole catalogue over the same transport and envelope:
 2000  DemoMwoMultiRecipe      2001  DemoMwoLcd
 2002  SmartMwoDisplayAndCloud 2003  SmartMwoAirFry
 2004  MwoAirFryGrill2025
-3000  SmartSousVideDemo       3001  SmartSousVide
+3000  SmartSousVideDemo       3001  SmartSousVide <- tested
 3002  SmartSousVideSv2000
 ```
 
@@ -441,7 +446,8 @@ be silently downgraded to one zone.
 **Every other family has its own key, its own IV, and its own AES size** —
 128-bit for the microwave line, 256-bit for the BBQ cooler, medical cooler,
 air fryers and sous vide. They also have entirely different payload models.
-Those are separate projects, not a configuration option here.
+Of these, only the sous vide 3001 is implemented here. See
+[Sous vide (3001)](#sous-vide-3001).
 
 ### The shared 1000-series protocol
 
@@ -862,3 +868,141 @@ Either way the appliance **clamps** to its own limits rather than
 rejecting: on the tested unit, asking for 0 landed on 5 and asking for 30
 landed on 20. You cannot drive it out of range, but note that it does this
 silently — the value you asked for is not necessarily the value you get.
+
+## Sous vide (3001)
+
+Observed on one **CASO SV 1200 Pro Smart** (item 1327), firmware
+`RTL_DN_SV_2.0.29`. Names, limits and enum values come from the vendor app.
+Behaviour described as observed was seen on that appliance.
+
+### Connection and envelope
+
+The topics are `caso/3001/<device-id>/r` and `caso/3001/<device-id>/s`, and
+the device ID is `3001-aabbccddeeff`. The appliance connects with the device
+ID as its MQTT client id and the username `SmartSousVide`. It accepted a
+self-signed certificate with `CN=broker.casoapp.com`. Other CNs were not
+tried.
+
+The envelope has the same five fields, with these values:
+
+| Field          | Sent to the appliance | Sent by the appliance |
+|----------------|-----------------------|-----------------------|
+| `DeviceTypeId` | `3001`                | `3001`                |
+| `Version`      | `"1.0"`               | `"1.4"`               |
+| `ModuleTypeId` | `0`                   | `1`                   |
+
+**Send the envelope as compact JSON, without spaces after colons or
+commas.** When a command that carried a payload had spaces in its envelope,
+the appliance dropped off the broker for 25 to 45 seconds. Commands with an
+empty payload worked in both forms.
+
+### Cipher
+
+**AES-256-CBC with PKCS7 padding.** The payload rule is the same as for the
+wine cooler.
+
+- Key: the ASCII string `GlCgnriUCwFnIPATvdKjlhyJrOnxouf1` (32 bytes).
+- IV: the bytes `3 7 0 9 6 0 9 8 7 9 7 0 1 3 6 1`, as hex
+  `03070009060009080709070001030601`.
+
+Known-answer vector:
+
+```bash
+printf '%s' '{"Hours":1,"Minutes":30}' | \
+  openssl enc -aes-256-cbc \
+    -K 476c43676e7269554377466e4950415476644b6a6c68794a724f6e786f756631 \
+    -iv 03070009060009080709070001030601 \
+    -a -A
+# iArjp9UzhH/fZyDa/qgGRfcRmUO6+cwPIa8m1Ym2/Yk=
+```
+
+### State payload (`1002`)
+
+The appliance publishes its state unprompted every three to five seconds,
+and also answers `1001`. The message is retained, so a new subscriber can
+receive a state from a cook that ended long ago. Check the MQTT retain flag
+before trusting it.
+
+| Field               | Observed type | Meaning                                       |
+|---------------------|---------------|-----------------------------------------------|
+| `DeviceId`          | string        |                                               |
+| `DeviceTypeId`      | int           | `3001`                                        |
+| `MacAddress`        | string        | without colons                                |
+| `FirmwareVersion`   | string        |                                               |
+| `isConfigured`      | int           | `1`                                           |
+| `PCBversion`        | string        | empty                                         |
+| `Temperature`       | int           | water temperature, in tenths of a degree      |
+| `TargetTemperature` | int           | in tenths of a degree                         |
+| `TemperatureUnit`   | int           | `0` Celsius, `1` Fahrenheit                   |
+| `TimerHours`        | int           | remaining time while the timer runs           |
+| `TimerMinutes`      | int           | remaining time while the timer runs           |
+| `TimerStarted`      | bool          | whether the timer is counting down            |
+| `OperationModeId`   | int           | `0` idle, `1` heating, `2` cooking, `3` finished |
+
+Fahrenheit was never observed. Mode `3` comes from the app: when the timer
+of a 12-hour cook ran out, this appliance reported `0`.
+
+The app's model also defines `WaterlevelStatusId` (`0` low, `1` ok). This
+firmware does not send it.
+
+### Commands
+
+The numbers overlap the wine cooler's with different meanings.
+
+| ID     | App name                   | Payload                                  | Status |
+|--------|----------------------------|------------------------------------------|--------|
+| `2000` | `SetTemperature`           | `{"TargetTemperature": N, "TemperatureUnit": 0}` | tested, stops the heater (below) |
+| `2001` | `SetTimer`                 | `{"Hours": H, "Minutes": M}`             | tested, stops the heater (below) |
+| `2002` | `ResetTimer`               | empty                                    | not sent |
+| `2003` | `StartCooking`             | empty                                    | tested |
+| `2004` | `StopCooking`              | empty                                    | tested |
+| `2005` | `TargetTemperatureReached` | empty                                    | sent by the appliance, repeatedly |
+| `2006` | `TimerElapsed`             | empty                                    | not observed |
+| `2007` | `SetUnitCelsius`           | empty                                    | not sent |
+| `2008` | `SetUnitFahrenheit`        | empty                                    | not sent |
+| `2009` | `StartPreHeating`          | empty                                    | not sent |
+| `2010` | `CookingFinished`          | empty                                    | not observed |
+| `2011` | `SetCookingParameters`     | see below                                | tested |
+
+The app limits the target to 0 to 90 °C (32 to 194 °F) and the timer to
+99 h 59 min. The enum continues past `2011` with commands for the SV 2000.
+
+Changes made on the appliance's own panel put no command on the bus. They
+only show up in the next state.
+
+### Changing the temperature or the timer
+
+Use `2011`, which sets both values in one message:
+
+```json
+{"TimerHours":1,"TimerMinutes":30,"TargetTemperature":565,"TemperatureUnit":0,"StartCooking":true}
+```
+
+With `StartCooking` true during a cook, the new values apply and the cook
+continues with the timer running.
+
+`2000` and `2001` halt the heater and the timer during a cook, while the
+appliance still reports that it is cooking. Sending `2004` and then `2003`
+recovers it.
+
+Setting values while the appliance is idle makes it report heating with the
+heater off. This happens with `2000`, with `2001`, and with `2011` even when
+`StartCooking` is false. Send `2004` afterwards to return it to idle.
+
+### Timing
+
+The appliance can ignore a message that arrives just after its own state
+report. In one test it ignored 5 of 9 messages sent within about 0.3 seconds
+of a report, and answered every one sent later than that. The integration
+waits 0.8 seconds after a report before sending, checks that the next state
+shows the change, and sends the command up to three times.
+
+### Other messages
+
+`1015` (`OnlineNotification`) and `1016` (`OfflineNotification`) appear on
+the status topic as ordinary envelopes with an empty payload. After a
+reconnect, `1016` is followed by `1015`.
+
+The app defines `1014` (`DeviceError`) with the payload
+`{"ErrorTypeId": T, "ErrorId": E}`, where `ErrorId` `1` means the water level
+is too low. It was not observed.

@@ -12,6 +12,7 @@ from .const import (
     CONF_DEVICE_TYPE,
     DEFAULT_POLL_INTERVAL,
     DEVICE_TYPE_WINE_COOLER,
+    SOUS_VIDE_DEVICE_TYPES,
 )
 from .coordinator import CasoCoordinator
 
@@ -20,7 +21,19 @@ PLATFORMS: list[Platform] = [
     Platform.LIGHT,
 ]
 
+SOUS_VIDE_PLATFORMS: list[Platform] = [
+    Platform.NUMBER,
+    Platform.SENSOR,
+    Platform.SWITCH,
+]
+
 type CasoConfigEntry = ConfigEntry[CasoCoordinator]
+
+
+def _platforms(entry: CasoConfigEntry) -> list[Platform]:
+    if entry.data.get(CONF_DEVICE_TYPE) in SOUS_VIDE_DEVICE_TYPES:
+        return SOUS_VIDE_PLATFORMS
+    return PLATFORMS
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: CasoConfigEntry) -> bool:
@@ -44,14 +57,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: CasoConfigEntry) -> bool
         raise
 
     entry.runtime_data = coordinator
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: CasoConfigEntry) -> bool:
     """Unload a config entry."""
-    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unloaded = await hass.config_entries.async_unload_platforms(
+        entry, _platforms(entry)
+    )
     if unloaded:
         await entry.runtime_data.async_stop()
     return unloaded

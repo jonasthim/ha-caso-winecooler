@@ -20,9 +20,11 @@ from .const import (
     DEFAULT_POLL_INTERVAL,
     CONF_DEVICE_TYPE,
     DEVICE_TYPE_WINE_COOLER,
-    WINE_COOLER_DEVICE_TYPES,
+    DEVICE_TYPES,
+    SOUS_VIDE_DEVICE_TYPES,
     DOMAIN,
     MIN_POLL_INTERVAL,
+    PUSH_WAIT,
 )
 from .protocol.envelope import CasoProtocolError, build, parse
 from .protocol.messages import StatusMessage
@@ -38,14 +40,17 @@ async def async_probe_device(
     device_id: str,
     device_type: int = DEVICE_TYPE_WINE_COOLER,
 ) -> bool:
-    """Send one state request and report whether the appliance answers."""
+    """Report whether the appliance is sending state, asking for it if needed."""
+    sous_vide = device_type in SOUS_VIDE_DEVICE_TYPES
     base = f"caso/{device_type}/{device_id}"
     answered = asyncio.Event()
 
     @callback
     def _on_message(msg: mqtt.ReceiveMessage) -> None:
+        if sous_vide and msg.retain:
+            return
         try:
-            parsed = parse(msg.payload)
+            parsed = parse(msg.payload, device_type)
         except CasoProtocolError:
             return
         if parsed.message_type == StatusMessage.STATE:
@@ -54,6 +59,13 @@ async def async_probe_device(
     await mqtt.async_wait_for_mqtt_client(hass)
     unsubscribe = await mqtt.async_subscribe(hass, f"{base}/s", _on_message)
     try:
+        if sous_vide:
+            try:
+                async with asyncio.timeout(PUSH_WAIT):
+                    await answered.wait()
+                return True
+            except TimeoutError:
+                pass
         await mqtt.async_publish(
             hass, f"{base}/r", build(StatusMessage.REQUEST_STATE, device_type=device_type)
         )
@@ -94,7 +106,11 @@ class CasoConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 if reachable:
                     return self.async_create_entry(
-                        title="CASO Wine Cooler",
+                        title=(
+                            "CASO Sous Vide"
+                            if device_type in SOUS_VIDE_DEVICE_TYPES
+                            else "CASO Wine Cooler"
+                        ),
                         data={
                             CONF_DEVICE_ID: device_id,
                             CONF_DEVICE_TYPE: device_type,
@@ -109,7 +125,7 @@ class CasoConfigFlow(ConfigFlow, domain=DOMAIN):
                     vol.Required(CONF_DEVICE_ID): str,
                     vol.Required(
                         CONF_DEVICE_TYPE, default=DEVICE_TYPE_WINE_COOLER
-                    ): vol.In(WINE_COOLER_DEVICE_TYPES),
+                    ): vol.In(DEVICE_TYPES),
                 }
             ),
             errors=errors,
